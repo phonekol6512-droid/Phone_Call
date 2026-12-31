@@ -41,7 +41,7 @@ String fmtCallDuration(int sec) {
   return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
 }
 
-String fmtCallTimestamp(int ms) {
+String fmtCallTimestamp(int ms, String lang) {
   if (ms <= 0) return '';
   final dt = DateTime.fromMillisecondsSinceEpoch(ms);
   final now = DateTime.now();
@@ -49,9 +49,146 @@ String fmtCallTimestamp(int ms) {
   final mm = dt.minute.toString().padLeft(2, '0');
   final sameDay =
       dt.year == now.year && dt.month == now.month && dt.day == now.day;
-  if (sameDay) return 'היום, $hh:$mm';
+  if (sameDay) {
+    final today = lang == 'en' ? 'Today' : (lang == 'yi' ? 'היינט' : 'היום');
+    return '$today, $hh:$mm';
+  }
   return '${dt.day}/${dt.month} • $hh:$mm';
 }
+
+int _scriptBucket(String text, String sortMode) {
+  final trimmed = text.trim();
+  if (trimmed.isEmpty) return 3;
+  final r = trimmed.runes.first;
+  final isHeb = (r >= 0x0590 && r <= 0x05FF);
+  final isEng = (r >= 0x41 && r <= 0x5A) || (r >= 0x61 && r <= 0x7A);
+  final isDig = (r >= 0x30 && r <= 0x39);
+  if (sortMode == 'en') {
+    if (isEng) return 0;
+    if (isHeb) return 1;
+    if (isDig) return 2;
+    return 3;
+  }
+  if (sortMode == 'num') {
+    if (isDig) return 0;
+    if (isHeb) return 1;
+    if (isEng) return 2;
+    return 3;
+  }
+  // ברירת מחדל: עברית תחילה
+  if (isHeb) return 0;
+  if (isEng) return 1;
+  if (isDig) return 2;
+  return 3;
+}
+
+const Map<String, Map<String, String>> kI18n = {
+  'he': {
+    'logs': 'יומן',
+    'dialer': 'חייגן',
+    'contacts': 'אנשי קשר',
+    'settings': 'הגדרות',
+    'dial': 'חייג',
+    'paste': 'הדבק',
+    'save': 'שמור',
+    'new': 'חדש',
+    'refresh': 'רענון',
+    'searchHint': 'חיפוש איש קשר או מספר...',
+    'typeNumber': 'הקישו מספר או שם',
+    'noLogs': 'אין רשומות שיחה להצגה',
+    'noContacts': 'לא נמצאו אנשי קשר',
+    'incoming': 'שיחה נכנסת...',
+    'dialing': 'מחייג...',
+    'holding': 'שיחה בהמתנה',
+    'answer': 'ענה',
+    'hangup': 'נתק',
+    'backToMenu': 'לתפריט',
+    'mute': 'השתק',
+    'muted': 'מושתק',
+    'keypad': 'מקשים',
+    'hold': 'החזקה',
+    'resume': 'המשך',
+    'addCall': 'הוסף שיחה',
+    'record': 'הקלטה',
+    'stopRec': 'עצור',
+    'swap': 'החלף',
+    'merge': 'מזג',
+    'sortLabel': 'מיון',
+    'langTitle': 'שפת הממשק',
+    'sortTitle': 'סדר מיון אנשי קשר',
+  },
+  'yi': {
+    'logs': 'לאג',
+    'dialer': 'קלינגער',
+    'contacts': 'קאנטאקטן',
+    'settings': 'איינשטעלונגען',
+    'dial': 'רוף',
+    'paste': 'אריינקלעבן',
+    'save': 'היטן',
+    'new': 'ניי',
+    'refresh': 'דערפרישן',
+    'searchHint': 'זוך נאמען אדער נומער...',
+    'typeNumber': 'קלאפט איין נומער אדער נאמען',
+    'noLogs': 'נישטא קיין רופן צו ווייזן',
+    'noContacts': 'נישט געפונען קיין קאנטאקטן',
+    'incoming': 'אריינקומענדיגער רוף...',
+    'dialing': 'רופט...',
+    'holding': 'אויף ווארטן',
+    'answer': 'ענטפער',
+    'hangup': 'אפהאקן',
+    'backToMenu': 'צום מעניו',
+    'mute': 'שטיל',
+    'muted': 'פארשטילט',
+    'keypad': 'קנעפלעך',
+    'hold': 'ווארטן',
+    'resume': 'ווייטער',
+    'addCall': 'לייג צו רוף',
+    'record': 'רעקארדירן',
+    'stopRec': 'שטעל אפ',
+    'swap': 'טוישן',
+    'merge': 'פאראייניגן',
+    'sortLabel': 'סארטירן',
+    'langTitle': 'שפראך',
+    'sortTitle': 'סדר פון קאנטאקטן',
+  },
+  'en': {
+    'logs': 'Recents',
+    'dialer': 'Keypad',
+    'contacts': 'Contacts',
+    'settings': 'Settings',
+    'dial': 'Call',
+    'paste': 'Paste',
+    'save': 'Save',
+    'new': 'New',
+    'refresh': 'Refresh',
+    'searchHint': 'Search name or number...',
+    'typeNumber': 'Enter number or name',
+    'noLogs': 'No call history',
+    'noContacts': 'No contacts found',
+    'incoming': 'Incoming call...',
+    'dialing': 'Calling...',
+    'holding': 'On hold',
+    'answer': 'Answer',
+    'hangup': 'End',
+    'backToMenu': 'Minimize',
+    'mute': 'Mute',
+    'muted': 'Muted',
+    'keypad': 'Keypad',
+    'hold': 'Hold',
+    'resume': 'Resume',
+    'addCall': 'Add call',
+    'record': 'Record',
+    'stopRec': 'Stop',
+    'swap': 'Swap',
+    'merge': 'Merge',
+    'sortLabel': 'Sort',
+    'langTitle': 'App language',
+    'sortTitle': 'Contact sort order',
+  },
+};
+
+String tr(String lang, String key) =>
+    kI18n[lang]?[key] ?? kI18n['he']?[key] ?? key;
 
 const Map<String, String> kSmartDigitMap = {
   'a': '2', 'b': '2', 'c': '2',
@@ -114,11 +251,19 @@ String initialsFor(String name) {
   return '${String.fromCharCode(parts[0].runes.first)}${String.fromCharCode(parts[1].runes.first)}';
 }
 
+final Map<int, Uint8List> _b64Cache = <int, Uint8List>{};
+
 Uint8List? tryDecodeB64(dynamic raw) {
   final s = (raw ?? '').toString().trim();
   if (s.isEmpty) return null;
+  final key = s.hashCode;
+  final hit = _b64Cache[key];
+  if (hit != null) return hit;
   try {
-    return base64Decode(s);
+    final bytes = base64Decode(s);
+    if (_b64Cache.length > 80) _b64Cache.clear();
+    _b64Cache[key] = bytes;
+    return bytes;
   } catch (_) {
     return null;
   }
@@ -144,10 +289,6 @@ class PhoneCallApp extends StatelessWidget {
           brightness: Brightness.dark,
         ),
         useMaterial3: true,
-      ),
-      builder: (context, child) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: child ?? const SizedBox.shrink(),
       ),
       home: FocusTraversalGroup(
         policy: ReadingOrderTraversalPolicy(),
@@ -306,47 +447,42 @@ class _PhoneKolCallLogoPainter extends CustomPainter {
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: [Color(0xFF38BDF8), Color(0xFF818CF8)],
-    ).createShader(Rect.fromCircle(center: c, radius: 22 * s));
-    final muted = const LinearGradient(
-      colors: [Color(0xFF64748B), Color(0xFF475569)],
-    ).createShader(Rect.fromCircle(center: c, radius: 22 * s));
+    ).createShader(Rect.fromCircle(center: c, radius: 24 * s));
 
     canvas.drawCircle(
       c,
-      21 * s,
+      26 * s,
+      Paint()..color = const Color(0xFF091224),
+    );
+    canvas.drawCircle(
+      c,
+      25 * s,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.0 * s
+        ..strokeWidth = 2.6 * s
         ..shader = grad,
     );
 
-    canvas.save();
-    canvas.translate(c.dx, c.dy);
-    canvas.rotate(-math.pi / 4);
-    final handsetPaint = Paint()..shader = active ? grad : muted;
-    final handset = Path()
-      ..moveTo(-10.5 * s, -4.5 * s)
-      ..quadraticBezierTo(-10.5 * s, -8.2 * s, -6.5 * s, -8.2 * s)
-      ..lineTo(-4.0 * s, -8.2 * s)
-      ..quadraticBezierTo(-2.5 * s, -8.2 * s, -2.5 * s, -5.0 * s)
-      ..lineTo(-2.5 * s, -2.5 * s)
-      ..quadraticBezierTo(0, -1.6 * s, 2.5 * s, -2.5 * s)
-      ..lineTo(2.5 * s, -5.0 * s)
-      ..quadraticBezierTo(2.5 * s, -8.2 * s, 4.0 * s, -8.2 * s)
-      ..lineTo(6.5 * s, -8.2 * s)
-      ..quadraticBezierTo(10.5 * s, -8.2 * s, 10.5 * s, -4.5 * s)
-      ..quadraticBezierTo(10.5 * s, 4.8 * s, 0, 5.2 * s)
-      ..quadraticBezierTo(-10.5 * s, 4.8 * s, -10.5 * s, -4.5 * s)
-      ..close();
-    canvas.drawPath(handset, handsetPaint);
-    canvas.restore();
+    // סמל שפופרת נקי וחד של Material Icons ממורכז בתוך הטבעת
+    final tp = TextPainter(
+      textDirection: TextDirection.ltr,
+      text: TextSpan(
+        text: String.fromCharCode(Icons.call_rounded.codePoint),
+        style: TextStyle(
+          fontFamily: Icons.call_rounded.fontFamily,
+          package: Icons.call_rounded.fontPackage,
+          fontSize: 28 * s,
+          color: active ? const Color(0xFF38BDF8) : const Color(0xFF94A3B8),
+        ),
+      ),
+    )..layout();
+    tp.paint(canvas, Offset(c.dx - tp.width / 2, c.dy - tp.height / 2));
   }
 
   @override
   bool shouldRepaint(covariant _PhoneKolCallLogoPainter old) =>
       old.active != active;
 }
-
 class DialerHomePage extends StatefulWidget {
   const DialerHomePage({super.key});
 
@@ -354,7 +490,8 @@ class DialerHomePage extends StatefulWidget {
   State<DialerHomePage> createState() => _DialerHomePageState();
 }
 
-class _DialerHomePageState extends State<DialerHomePage> {
+class _DialerHomePageState extends State<DialerHomePage>
+    with WidgetsBindingObserver {
   final _contactSearchCtrl = TextEditingController();
   final _blockRuleCtrl = TextEditingController();
 
@@ -362,6 +499,18 @@ class _DialerHomePageState extends State<DialerHomePage> {
     'ask': 'שאל בכל שיחה',
     'sim1': 'סים 1 קבוע',
     'sim2': 'סים 2 קבוע',
+  };
+
+  static const _langLabels = <String, String>{
+    'he': 'עברית',
+    'yi': 'יידיש (אידיש)',
+    'en': 'English',
+  };
+
+  static const _sortLabels = <String, String>{
+    'he': 'עברית תחילה',
+    'en': 'אנגלית תחילה',
+    'num': 'ספרות תחילה',
   };
 
   static const _deviceTierLabels = <String, String>{
@@ -413,12 +562,14 @@ class _DialerHomePageState extends State<DialerHomePage> {
   ];
 
   SharedPreferences? _prefs;
-  int _tab = 0; // נפתח אוטומטית על יומן השיחות
+  int _tab = 0;
   bool _inAboutSubpage = false;
   bool _inBlockSubpage = false;
   bool _loading = false;
   bool _isDefaultDialer = false;
 
+  String _lang = 'he';
+  String _sortMode = 'he';
   String _dial = '';
   String _contactQuery = '';
   String _selectedGroup = 'הכול';
@@ -447,19 +598,20 @@ class _DialerHomePageState extends State<DialerHomePage> {
   Uint8List? _livePhoto;
   int _liveDurationSec = 0;
   bool _muted = false;
-  String _audioRoute = 'earpiece'; // earpiece | speaker | bluetooth
+  String _audioRoute = 'earpiece';
   List<String> _btDevices = [];
   String _activeBtName = '';
   bool _onHold = false;
   bool _hasWaitingCall = false;
-  bool _isConference = false;
   bool _recording = false;
   int _recordSec = 0;
   Timer? _callTicker;
+  Timer? _autoSyncTimer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     kCall.setMethodCallHandler((call) async {
       if (call.method == 'onRemoteCommand') {
         await _handleRemoteCommand((call.arguments ?? '').toString());
@@ -469,14 +621,40 @@ class _DialerHomePageState extends State<DialerHomePage> {
       }
     });
     _boot();
+    // סנכרון אוטומטי ברקע בלי צורך בכפתור סריקה/רענון
+    _autoSyncTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+      if (mounted && _callState == 'idle') {
+        unawaited(_refreshPhoneData(silent: true));
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_restoreLiveCallSnapshot());
+      unawaited(_refreshPhoneData(silent: true));
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _callTicker?.cancel();
+    _autoSyncTimer?.cancel();
     _contactSearchCtrl.dispose();
     _blockRuleCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _restoreLiveCallSnapshot() async {
+    try {
+      final snap =
+          await kCall.invokeMapMethod<String, dynamic>('getLiveCallSnapshot');
+      if (snap != null && (snap['state'] ?? 'idle').toString() != 'idle') {
+        _applyLiveCallMap(snap);
+      }
+    } catch (_) {}
   }
 
   void _toast(String msg) {
@@ -485,7 +663,7 @@ class _DialerHomePageState extends State<DialerHomePage> {
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text(msg, textDirection: TextDirection.rtl),
+          content: Text(msg),
           duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
         ),
@@ -495,6 +673,8 @@ class _DialerHomePageState extends State<DialerHomePage> {
   Future<void> _boot() async {
     final p = await SharedPreferences.getInstance();
     _prefs = p;
+    _lang = p.getString('pc_lang') ?? 'he';
+    _sortMode = p.getString('pc_sort') ?? 'he';
     _simPref = p.getString('pc_sim') ?? 'ask';
     _deviceTier = p.getString('pc_tier') ?? 'half_touch';
     _ttsMode = p.getString('pc_tts_mode') ?? 'incoming';
@@ -505,7 +685,6 @@ class _DialerHomePageState extends State<DialerHomePage> {
     _lastDialed = p.getString('pc_last_dialed') ?? '';
     _favNumbers = (p.getStringList('pc_favs') ?? []).toSet();
     _blockedRules = p.getStringList('pc_blocked') ?? [];
-
     _speedDial = _decodeStringMap(p.getString('pc_speed_dial'));
     _contactSim = _decodeStringMap(p.getString('pc_contact_sim'));
     _contactGroup = _decodeStringMap(p.getString('pc_contact_group'));
@@ -513,6 +692,7 @@ class _DialerHomePageState extends State<DialerHomePage> {
     if (mounted) setState(() => _loading = true);
     await _syncNativeRules();
     await _refreshPhoneData();
+    await _restoreLiveCallSnapshot();
     await _exportStateToLauncher();
   }
 
@@ -563,6 +743,12 @@ class _DialerHomePageState extends State<DialerHomePage> {
 
     _callTicker?.cancel();
     if (nextState == 'active') {
+      final startedAt = (map['startedAtMs'] as int?) ?? 0;
+      if (startedAt > 0) {
+        _liveDurationSec = ((DateTime.now().millisecondsSinceEpoch - startedAt) ~/
+                1000)
+            .clamp(0, 86400);
+      }
       _callTicker = Timer.periodic(const Duration(seconds: 1), (_) {
         if (mounted && _callState == 'active') {
           setState(() {
@@ -578,8 +764,7 @@ class _DialerHomePageState extends State<DialerHomePage> {
       _muted = false;
       _onHold = false;
       _callMinimized = false;
-      _isConference = false;
-      unawaited(_refreshPhoneData());
+      unawaited(_refreshPhoneData(silent: true));
     }
 
     if (mounted) {
@@ -594,18 +779,17 @@ class _DialerHomePageState extends State<DialerHomePage> {
         _muted = map['muted'] == true;
         _audioRoute = (map['audioRoute'] ?? _audioRoute).toString();
         _btDevices = btList;
-        _activeBtName = (map['activeBtName'] ??
-                (btList.isNotEmpty ? btList.first : ''))
-            .toString();
+        _activeBtName =
+            (map['activeBtName'] ?? (btList.isNotEmpty ? btList.first : ''))
+                .toString();
         _onHold = nextState == 'holding';
         _hasWaitingCall = map['hasWaiting'] == true;
-        _isConference = isConf;
       });
     }
     unawaited(_exportStateToLauncher());
   }
 
-  Future<void> _refreshPhoneData() async {
+  Future<void> _refreshPhoneData({bool silent = false}) async {
     try {
       final data =
           await kCall.invokeMapMethod<String, dynamic>('loadPhoneData');
@@ -620,7 +804,11 @@ class _DialerHomePageState extends State<DialerHomePage> {
         _isDefaultDialer = data['isDefaultDialer'] == true;
       }
     } catch (_) {}
-    if (mounted) setState(() => _loading = false);
+    if (mounted && (!silent || _loading)) {
+      setState(() => _loading = false);
+    } else if (mounted) {
+      setState(() {});
+    }
   }
 
   Map<String, dynamic>? _findContactByNumber(String number) {
@@ -664,7 +852,6 @@ class _DialerHomePageState extends State<DialerHomePage> {
           _dial = _lastDialed;
           _tab = 1;
         });
-        _toast('נטען המספר האחרון: $_lastDialed');
       }
       return;
     }
@@ -721,14 +908,9 @@ class _DialerHomePageState extends State<DialerHomePage> {
     }
     if (low.contains('אחרון') && _lastDialed.isNotEmpty) {
       await _placeCall(_lastDialed);
-    } else if (low.contains('שלא נענו') || low.contains('מצב')) {
-      await kCall.invokeMethod('speakText', {
-        'text': _missedCount == 0
-            ? 'אין שיחות שלא נענו'
-            : 'יש $_missedCount שיחות שלא נענו',
-      });
     }
   }
+
   String get _audioRouteLabel {
     if (_audioRoute == 'speaker') return 'רמקול';
     if (_audioRoute == 'bluetooth') {
@@ -750,12 +932,13 @@ class _DialerHomePageState extends State<DialerHomePage> {
     required T currentValue,
     required FutureOr<void> Function(T value) onSelected,
   }) async {
+    final isRtl = _lang != 'en';
     final picked = await showModalBottomSheet<T>(
       context: context,
       backgroundColor: const Color(0xFF0B1222),
       isScrollControlled: true,
       builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
+        textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
         child: SafeArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(14),
@@ -831,157 +1014,6 @@ class _DialerHomePageState extends State<DialerHomePage> {
     }
   }
 
-  Future<void> _openAudioRouteSheet() async {
-    final options = <MapEntry<String, String>>[
-      const MapEntry('earpiece', 'מצב שיחה רגיל (אפרכסת)'),
-      const MapEntry('speaker', 'רמקול'),
-      if (_btDevices.isEmpty)
-        const MapEntry('bluetooth', 'אוזניות בלוטוס')
-      else
-        ..._btDevices.map(
-          (name) => MapEntry('bt:$name', 'בלוטוס • $name'),
-        ),
-    ];
-    final current = _audioRoute == 'bluetooth' && _activeBtName.isNotEmpty
-        ? 'bt:$_activeBtName'
-        : _audioRoute;
-    await _pickOptionSheet<String>(
-      title: 'יציאת שמע בשיחה',
-      subtitle: 'בחירה בין אפרכסת, רמקול ואוזניות בלוטוס מחוברות',
-      options: options,
-      currentValue: current,
-      onSelected: (choice) async {
-        if (choice.startsWith('bt:')) {
-          final dev = choice.substring(3);
-          _audioRoute = 'bluetooth';
-          _activeBtName = dev;
-          await kCall.invokeMethod('callAction', {
-            'action': 'audioRoute',
-            'route': 'bluetooth',
-            'device': dev,
-          });
-        } else {
-          _audioRoute = choice;
-          await kCall.invokeMethod('callAction', {
-            'action': 'audioRoute',
-            'route': choice,
-          });
-        }
-      },
-    );
-  }
-
-  Future<void> _openInCallKeypadSheet() async {
-    final pressed = ValueNotifier<String>('');
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: const Color(0xFF0B1222),
-      isScrollControlled: true,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: ValueListenableBuilder<String>(
-                        valueListenable: pressed,
-                        builder: (_, val, __) => Directionality(
-                          textDirection: TextDirection.ltr,
-                          child: Text(
-                            val.isEmpty ? 'הקשה בזמן שיחה' : val,
-                            textAlign: TextAlign.right,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: val.isEmpty ? 15 : 22,
-                              fontWeight: FontWeight.w900,
-                              color: val.isEmpty
-                                  ? const Color(0xFF94A3B8)
-                                  : Colors.white,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                    _pill(
-                      icon: Icons.close_rounded,
-                      label: 'סגור',
-                      onTap: () => Navigator.pop(ctx),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Directionality(
-                  textDirection: TextDirection.ltr,
-                  child: GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    itemCount: _keypad.length,
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
-                      mainAxisSpacing: 8,
-                      crossAxisSpacing: 8,
-                      childAspectRatio: 1.85,
-                    ),
-                    itemBuilder: (_, idx) {
-                      final item = _keypad[idx];
-                      final d = item['d']!;
-                      return _GlowFocus(
-                        radius: 14,
-                        onActivate: () {
-                          pressed.value = '${pressed.value}$d';
-                          kCall.invokeMethod('callAction', {
-                            'action': 'dtmf',
-                            'digit': d,
-                          });
-                        },
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: const Color(0xB8111827),
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: const Color(0x28FFFFFF)),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                d,
-                                style: const TextStyle(
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w900,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              if (item['sub']!.isNotEmpty)
-                                Text(
-                                  item['sub']!,
-                                  style: const TextStyle(
-                                    fontSize: 9,
-                                    color: Color(0xFF94A3B8),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    pressed.dispose();
-  }
-
   Widget _pill({
     required IconData icon,
     required String label,
@@ -993,7 +1025,7 @@ class _DialerHomePageState extends State<DialerHomePage> {
       radius: 14,
       onActivate: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
           color: active ? const Color(0x2B38BDF8) : const Color(0xB8111827),
           borderRadius: BorderRadius.circular(14),
@@ -1004,12 +1036,12 @@ class _DialerHomePageState extends State<DialerHomePage> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 15, color: color),
+            Icon(icon, size: 14, color: color),
             const SizedBox(width: 4),
             Text(
               label,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: 11.2,
                 fontWeight: FontWeight.w700,
                 color: color,
               ),
@@ -1020,431 +1052,94 @@ class _DialerHomePageState extends State<DialerHomePage> {
     );
   }
 
-  Widget _settingSelectRow({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required String valueLabel,
-    required VoidCallback onTap,
-  }) {
+  // מיני-חלונית שיחה קבועה בתחתית (כמו בנגן מוזיקה) — לא נעלמת כשמטיילים באפליקציה
+  Widget _buildDockedCallPlayerBar() {
+    final isRinging = _callState == 'ringing';
     return _GlowFocus(
-      margin: const EdgeInsets.only(bottom: 7),
-      radius: 14,
-      onActivate: onTap,
+      margin: const EdgeInsets.fromLTRB(6, 2, 6, 2),
+      radius: 15,
+      onActivate: () => setState(() => _callMinimized = false),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         decoration: BoxDecoration(
-          color: const Color(0xB80D1321),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: const Color(0x22FFFFFF)),
+          borderRadius: BorderRadius.circular(15),
+          gradient: const LinearGradient(
+            colors: [Color(0xEE0B2942), Color(0xEE091526)],
+          ),
+          border: Border.all(
+            color: isRinging
+                ? const Color(0xAA10B981)
+                : const Color(0x7738BDF8),
+          ),
         ),
         child: Row(
           children: [
-            Icon(icon, size: 18, color: const Color(0xFF38BDF8)),
-            const SizedBox(width: 9),
+            ContactAvatar(
+              name: _liveName,
+              photoBytes: _livePhoto,
+              size: 36,
+            ),
+            const SizedBox(width: 8),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    title,
-                    style: const TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w800),
-                  ),
-                  Text(
-                    '$subtitle • $valueLabel',
-                    maxLines: 2,
+                    _liveName,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 11,
-                      color: Color(0xFF7DD3FC),
+                      fontSize: 12.2,
+                      fontWeight: FontWeight.w900,
+                      color: Colors.white,
+                    ),
+                  ),
+                  Text(
+                    isRinging
+                        ? tr(_lang, 'incoming')
+                        : fmtCallDuration(_liveDurationSec),
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: isRinging
+                          ? const Color(0xFF6EE7B7)
+                          : const Color(0xFF7DD3FC),
                     ),
                   ),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_left_rounded, color: Color(0xFF94A3B8)),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _settingsCard(String header, List<Widget> children) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xB80B1222),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0x22FFFFFF)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            header,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF38BDF8),
-            ),
-          ),
-          const SizedBox(height: 8),
-          ...children,
-        ],
-      ),
-    );
-  }
-
-  Future<void> _openContactEditorPage({
-    String contactId = '',
-    String initialName = '',
-    String initialNumber = '',
-    String initialSecondary = '',
-    String initialNote = '',
-    String initialPhotoB64 = '',
-  }) async {
-    final saved = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => _ContactEditorScreen(
-          contactId: contactId,
-          initialName: initialName,
-          initialNumber: initialNumber,
-          initialSecondary: initialSecondary,
-          initialNote: initialNote,
-          initialPhotoB64: initialPhotoB64,
-          initialGroup: _contactGroup[normalizePhone(initialNumber)] ?? 'משפחה',
-          initialSim: _contactSim[normalizePhone(initialNumber)] ?? 'ask',
-          simLabels: _simLabels,
-          onSavedMeta: (number, group, sim) async {
-            _contactGroup[number] = group;
-            _contactSim[number] = sim;
-            await _prefs?.setString(
-                'pc_contact_group', jsonEncode(_contactGroup));
-            await _prefs?.setString('pc_contact_sim', jsonEncode(_contactSim));
-          },
-        ),
-      ),
-    );
-    if (saved == true) {
-      await _refreshPhoneData();
-      _toast('איש הקשר נשמר');
-    }
-  }
-
-  Future<void> _openLogDetailsSheet(Map<String, dynamic> groupItem) async {
-    final numStr = (groupItem['number'] ?? '').toString();
-    final norm = normalizePhone(numStr);
-    final contact = _findContactByNumber(numStr);
-    final rawName = (groupItem['name'] ?? '').toString();
-    final title = rawName.isNotEmpty
-        ? rawName
-        : ((contact?['name'] ?? '').toString().isNotEmpty
-            ? (contact!['name'] ?? '').toString()
-            : (numStr.isEmpty ? 'מספר חסוי' : numStr));
-    final history = _callLogs
-        .where((l) => normalizePhone((l['number'] ?? '').toString()) == norm)
-        .take(12)
-        .toList();
-    final allowSms = _deviceTier != 'kosher' && numStr.isNotEmpty;
-
-    await showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: const Color(0xFF0B1222),
-      isScrollControlled: true,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    ContactAvatar(
-                      name: title,
-                      photoBytes: tryDecodeB64(contact?['photoB64']),
-                      size: 48,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 16.5,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                          if (numStr.isNotEmpty)
-                            Text(
-                              numStr,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF94A3B8),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    if (numStr.isNotEmpty)
-                      _pill(
-                        icon: Icons.call_rounded,
-                        label: 'חייג',
-                        active: true,
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          _placeCall(numStr, label: title);
-                        },
-                      ),
-                    if (allowSms)
-                      _pill(
-                        icon: Icons.sms_outlined,
-                        label: 'הודעת SMS',
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          kCall.invokeMethod(
-                            'openUrl',
-                            {'url': 'sms:$numStr'},
-                          );
-                        },
-                      ),
-                    if (numStr.isNotEmpty)
-                      _pill(
-                        icon: contact == null
-                            ? Icons.person_add_alt_1_rounded
-                            : Icons.edit_rounded,
-                        label:
-                            contact == null ? 'שמור איש קשר' : 'ערוך איש קשר',
-                        onTap: () {
-                          Navigator.pop(ctx);
-                          _openContactEditorPage(
-                            contactId: (contact?['id'] ?? '').toString(),
-                            initialName: (contact?['name'] ?? rawName).toString(),
-                            initialNumber: numStr,
-                            initialSecondary:
-                                (contact?['secondaryNumber'] ?? '').toString(),
-                            initialNote: (contact?['note'] ?? '').toString(),
-                            initialPhotoB64:
-                                (contact?['photoB64'] ?? '').toString(),
-                          );
-                        },
-                      ),
-                    if (norm.isNotEmpty)
-                      _pill(
-                        icon: Icons.content_copy_rounded,
-                        label: 'העתק מספר',
-                        onTap: () async {
-                          await Clipboard.setData(ClipboardData(text: numStr));
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          _toast('המספר הועתק');
-                        },
-                      ),
-                    if (norm.isNotEmpty)
-                      _pill(
-                        icon: Icons.block_rounded,
-                        label: 'חסום מספר',
-                        onTap: () async {
-                          if (!_blockedRules.contains(norm)) {
-                            _blockedRules.add(norm);
-                            await _prefs?.setStringList(
-                                'pc_blocked', _blockedRules);
-                            await _syncNativeRules();
-                          }
-                          if (ctx.mounted) Navigator.pop(ctx);
-                          _toast('המספר נוסף לרשימת החסימה');
-                        },
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'פירוט שיחות קודמות',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF38BDF8),
+            if (isRinging) ...[
+              _GlowFocus(
+                radius: 18,
+                onActivate: () =>
+                    kCall.invokeMethod('callAction', {'action': 'answer'}),
+                child: Container(
+                  width: 34,
+                  height: 34,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Color(0xFF10B981),
                   ),
-                ),
-                const SizedBox(height: 6),
-                ...history.map((h) {
-                  final t = (h['type'] ?? '').toString();
-                  final kind = t == 'missed'
-                      ? 'לא נענתה'
-                      : (t == 'incoming' ? 'נכנסת' : 'יוצאת');
-                  final dur = (h['duration'] as int?) ?? 0;
-                  final dateMs = (h['date'] as int?) ?? 0;
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 5),
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-                    decoration: BoxDecoration(
-                      color: const Color(0xB8111827),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '$kind • ${fmtCallTimestamp(dateMs)}',
-                            style: TextStyle(
-                              fontSize: 11.8,
-                              color: t == 'missed'
-                                  ? const Color(0xFFFCA5A5)
-                                  : const Color(0xFFE2E8F0),
-                            ),
-                          ),
-                        ),
-                        Text(
-                          fmtCallDuration(dur),
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: Color(0xFF94A3B8),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                }),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _mergeDuplicateContacts() async {
-    final seen = <String, Map<String, dynamic>>{};
-    var removed = 0;
-    for (final c in _contacts) {
-      final norm = normalizePhone((c['number'] ?? '').toString());
-      if (norm.isEmpty) continue;
-      if (seen.containsKey(norm)) {
-        removed++;
-        final id = (c['id'] ?? '').toString();
-        if (id.isNotEmpty) {
-          try {
-            await kCall.invokeMethod('deleteContact', {'id': id});
-          } catch (_) {}
-        }
-      } else {
-        seen[norm] = c;
-      }
-    }
-    await _refreshPhoneData();
-    _toast(
-      removed == 0
-          ? 'לא נמצאו כפילויות באנשי הקשר'
-          : 'מוזגו $removed כפילויות בהצלחה',
-    );
-  }
-
-  Widget _buildOngoingCallBanner() {
-    return _GlowFocus(
-      margin: const EdgeInsets.fromLTRB(10, 6, 10, 2),
-      radius: 14,
-      onActivate: () => setState(() => _callMinimized = false),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          gradient: const LinearGradient(
-            colors: [Color(0xFF065F46), Color(0xFF0C4A6E)],
-          ),
-          border: Border.all(color: const Color(0x7734D399)),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.phone_in_talk_rounded,
-                size: 18, color: Colors.white),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                '$_liveName • ${_callState == 'ringing' ? 'שיחה נכנסת' : fmtCallDuration(_liveDurationSec)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 12.2,
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
+                  child: const Icon(Icons.call_rounded,
+                      size: 18, color: Colors.white),
                 ),
               ),
-            ),
-            _pill(
-              icon: Icons.open_in_full_rounded,
-              label: 'חזור',
-              active: true,
-              onTap: () => setState(() => _callMinimized = false),
-            ),
-            const SizedBox(width: 5),
-            _pill(
-              icon: Icons.call_end_rounded,
-              label: 'נתק',
-              onTap: () =>
+              const SizedBox(width: 6),
+            ],
+            _GlowFocus(
+              radius: 18,
+              onActivate: () =>
                   kCall.invokeMethod('callAction', {'action': 'hangup'}),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-  Widget _callTile({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-    bool active = false,
-    bool danger = false,
-  }) {
-    final bg = danger
-        ? const Color(0x38EF4444)
-        : (active ? const Color(0x3638BDF8) : const Color(0x99111827));
-    final fg = danger
-        ? const Color(0xFFFCA5A5)
-        : (active ? const Color(0xFF38BDF8) : const Color(0xFFF1F5F9));
-    return _GlowFocus(
-      radius: 16,
-      onActivate: onTap,
-      child: Container(
-        width: 88,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: danger
-                ? const Color(0x88EF4444)
-                : (active ? const Color(0x8838BDF8) : const Color(0x28FFFFFF)),
-          ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 21, color: fg),
-            const SizedBox(height: 4),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 10.6,
-                fontWeight: FontWeight.w800,
-                color: fg,
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0xFFEF4444),
+                ),
+                child: const Icon(Icons.call_end_rounded,
+                    size: 18, color: Colors.white),
               ),
             ),
           ],
@@ -1453,17 +1148,18 @@ class _DialerHomePageState extends State<DialerHomePage> {
     );
   }
 
+  // מסך שיחה מלא: תמונה חדה וברורה על כל המסך (טשטוש עדין sigma: 3.5) + ריווח קומפקטי שכפתור הניתוק לא נדחק
   Widget _buildFullScreenCallOverlay() {
     final tint = avatarColorFor(_liveName);
     final isRinging = _callState == 'ringing';
     final statusText = isRinging
-        ? 'שיחה נכנסת...'
+        ? tr(_lang, 'incoming')
         : (_callState == 'dialing'
-            ? 'מחייג...'
+            ? tr(_lang, 'dialing')
             : (_onHold
-                ? 'שיחה בהמתנה'
+                ? tr(_lang, 'holding')
                 : (_recording
-                    ? '${fmtCallDuration(_liveDurationSec)} • מקליט ${fmtCallDuration(_recordSec)}'
+                    ? '${fmtCallDuration(_liveDurationSec)} • ${fmtCallDuration(_recordSec)}'
                     : fmtCallDuration(_liveDurationSec))));
 
     return Scaffold(
@@ -1474,19 +1170,21 @@ class _DialerHomePageState extends State<DialerHomePage> {
             Image.memory(
               _livePhoto!,
               fit: BoxFit.cover,
+              width: double.infinity,
+              height: double.infinity,
               gaplessPlayback: true,
             ),
             BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              filter: ui.ImageFilter.blur(sigmaX: 3.5, sigmaY: 3.5),
               child: Container(
-                decoration: BoxDecoration(
+                decoration: const BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      const Color(0x9904070D),
-                      tint.withValues(alpha: 0.42),
-                      const Color(0xEB04070D),
+                      Color(0x5504070D),
+                      Color(0x3804070D),
+                      Color(0xCC04070D),
                     ],
                   ),
                 ),
@@ -1508,7 +1206,7 @@ class _DialerHomePageState extends State<DialerHomePage> {
             ),
           SafeArea(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 20),
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
               child: Column(
                 children: [
                   Row(
@@ -1516,40 +1214,62 @@ class _DialerHomePageState extends State<DialerHomePage> {
                     children: [
                       _pill(
                         icon: Icons.keyboard_arrow_down_rounded,
-                        label: 'לתפריט הראשי',
+                        label: tr(_lang, 'backToMenu'),
                         onTap: () => setState(() => _callMinimized = true),
                       ),
                       _pill(
                         icon: _audioRouteIcon,
                         label: _audioRouteLabel,
                         active: _audioRoute != 'earpiece',
-                        onTap: _openAudioRouteSheet,
+                        onTap: () => _pickOptionSheet<String>(
+                          title: 'יציאת שמע בשיחה',
+                          subtitle: 'אפרכסת, רמקול או אוזניות בלוטוס',
+                          options: [
+                            const MapEntry('earpiece', 'אפרכסת'),
+                            const MapEntry('speaker', 'רמקול'),
+                            ..._btDevices.map(
+                                (d) => MapEntry('bt:$d', 'בלוטוס • $d')),
+                          ],
+                          currentValue: _audioRoute,
+                          onSelected: (v) async {
+                            if (v.startsWith('bt:')) {
+                              final dev = v.substring(3);
+                              _audioRoute = 'bluetooth';
+                              _activeBtName = dev;
+                              await kCall.invokeMethod('callAction', {
+                                'action': 'audioRoute',
+                                'route': 'bluetooth',
+                                'device': dev,
+                              });
+                            } else {
+                              _audioRoute = v;
+                              await kCall.invokeMethod('callAction', {
+                                'action': 'audioRoute',
+                                'route': v,
+                              });
+                            }
+                          },
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 8),
                   Text(
                     statusText,
                     style: const TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFFBAE6FD),
+                      color: Color(0xFFE0F2FE),
                     ),
                   ),
-                  const SizedBox(height: 14),
-                  ContactAvatar(
-                    name: _liveName,
-                    photoBytes: _livePhoto,
-                    size: 108,
-                  ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 6),
                   Text(
                     _liveName,
                     textAlign: TextAlign.center,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 23,
+                      fontSize: 21,
                       fontWeight: FontWeight.w900,
                       color: Colors.white,
                     ),
@@ -1558,22 +1278,22 @@ class _DialerHomePageState extends State<DialerHomePage> {
                     Text(
                       _liveNumber,
                       style: const TextStyle(
-                        fontSize: 13,
+                        fontSize: 12,
                         color: Color(0xFFE2E8F0),
                       ),
                     ),
                   const Spacer(),
                   if (!isRinging)
                     Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                      spacing: 6,
+                      runSpacing: 6,
                       alignment: WrapAlignment.center,
                       children: [
-                        _callTile(
+                        _pill(
                           icon: _muted
                               ? Icons.mic_off_rounded
                               : Icons.mic_rounded,
-                          label: _muted ? 'מושתק' : 'השתק',
+                          label: _muted ? tr(_lang, 'muted') : tr(_lang, 'mute'),
                           active: _muted,
                           onTap: () {
                             setState(() => _muted = !_muted);
@@ -1583,20 +1303,27 @@ class _DialerHomePageState extends State<DialerHomePage> {
                             });
                           },
                         ),
-                        _callTile(
-                          icon: _audioRouteIcon,
-                          label: _audioRouteLabel,
-                          active: _audioRoute != 'earpiece',
-                          onTap: _openAudioRouteSheet,
-                        ),
-                        _callTile(
+                        _pill(
                           icon: Icons.dialpad_rounded,
-                          label: 'מקשים',
-                          onTap: _openInCallKeypadSheet,
+                          label: tr(_lang, 'keypad'),
+                          onTap: () => _pickOptionSheet<String>(
+                            title: tr(_lang, 'keypad'),
+                            subtitle: 'הקשה בזמן שיחה',
+                            options: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#']
+                                .map((d) => MapEntry(d, d))
+                                .toList(),
+                            currentValue: '',
+                            onSelected: (d) => kCall.invokeMethod('callAction', {
+                              'action': 'dtmf',
+                              'digit': d,
+                            }),
+                          ),
                         ),
-                        _callTile(
+                        _pill(
                           icon: Icons.pause_rounded,
-                          label: _onHold ? 'המשך שיחה' : 'החזקה',
+                          label: _onHold
+                              ? tr(_lang, 'resume')
+                              : tr(_lang, 'hold'),
                           active: _onHold,
                           onTap: () {
                             setState(() => _onHold = !_onHold);
@@ -1606,21 +1333,22 @@ class _DialerHomePageState extends State<DialerHomePage> {
                             });
                           },
                         ),
-                        _callTile(
+                        _pill(
                           icon: Icons.add_call,
-                          label: 'הוסף שיחה',
+                          label: tr(_lang, 'addCall'),
                           onTap: () => setState(() {
                             _callMinimized = true;
                             _tab = 1;
                           }),
                         ),
-                        _callTile(
+                        _pill(
                           icon: _recording
                               ? Icons.stop_circle_outlined
                               : Icons.fiber_manual_record_rounded,
-                          label: _recording ? 'עצור הקלטה' : 'הקלט שיחה',
+                          label: _recording
+                              ? tr(_lang, 'stopRec')
+                              : tr(_lang, 'record'),
                           active: _recording,
-                          danger: _recording,
                           onTap: () async {
                             final next = !_recording;
                             final ok = await kCall.invokeMethod<bool>(
@@ -1638,74 +1366,63 @@ class _DialerHomePageState extends State<DialerHomePage> {
                                 if (!_recording) _recordSec = 0;
                               });
                             }
-                            if (next && !ok) {
-                              _toast('הקלטת שיחה לא זמינה במכשיר זה');
-                            }
                           },
                         ),
                         if (_hasWaitingCall) ...[
-                          _callTile(
+                          _pill(
                             icon: Icons.swap_calls_rounded,
-                            label: 'החלף שיחה',
+                            label: tr(_lang, 'swap'),
                             active: true,
                             onTap: () => kCall.invokeMethod(
-                              'callAction',
-                              {'action': 'swap'},
-                            ),
+                                'callAction', {'action': 'swap'}),
                           ),
-                          _callTile(
+                          _pill(
                             icon: Icons.call_merge_rounded,
-                            label: 'מזג שיחות',
+                            label: tr(_lang, 'merge'),
                             active: true,
                             onTap: () => kCall.invokeMethod(
-                              'callAction',
-                              {'action': 'merge'},
-                            ),
+                                'callAction', {'action': 'merge'}),
                           ),
                         ],
                       ],
                     ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 12),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
                       _GlowFocus(
-                        radius: 34,
+                        radius: 28,
                         onActivate: () => kCall.invokeMethod(
-                          'callAction',
-                          {'action': 'hangup'},
-                        ),
+                            'callAction', {'action': 'hangup'}),
                         child: Container(
-                          width: 66,
-                          height: 66,
+                          width: 56,
+                          height: 56,
                           decoration: const BoxDecoration(
                             shape: BoxShape.circle,
                             color: Color(0xFFEF4444),
                           ),
                           child: const Icon(
                             Icons.call_end_rounded,
-                            size: 32,
+                            size: 28,
                             color: Colors.white,
                           ),
                         ),
                       ),
                       if (isRinging)
                         _GlowFocus(
-                          radius: 34,
+                          radius: 28,
                           onActivate: () => kCall.invokeMethod(
-                            'callAction',
-                            {'action': 'answer'},
-                          ),
+                              'callAction', {'action': 'answer'}),
                           child: Container(
-                            width: 66,
-                            height: 66,
+                            width: 56,
+                            height: 56,
                             decoration: const BoxDecoration(
                               shape: BoxShape.circle,
                               color: Color(0xFF10B981),
                             ),
                             child: const Icon(
                               Icons.call_rounded,
-                              size: 32,
+                              size: 28,
                               color: Colors.white,
                             ),
                           ),
@@ -1743,48 +1460,36 @@ class _DialerHomePageState extends State<DialerHomePage> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
           child: Row(
             children: [
               PhoneKolCallBadge(size: 34, active: true),
               const SizedBox(width: 8),
-              Expanded(
-                child: _pill(
-                  icon: Icons.filter_list_rounded,
-                  label: 'יומן: ${_logFilterLabels[_logFilter]}',
-                  active: _logFilter != 'all',
-                  onTap: () => _pickOptionSheet<String>(
-                    title: 'סינון יומן שיחות',
-                    subtitle: 'בחרו אילו שיחות להציג',
-                    options: _logFilterLabels.entries.toList(),
-                    currentValue: _logFilter,
-                    onSelected: (v) => _logFilter = v,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
               _pill(
-                icon: Icons.refresh_rounded,
-                label: 'רענון',
-                onTap: () async {
-                  setState(() => _loading = true);
-                  await _refreshPhoneData();
-                  await _exportStateToLauncher();
-                },
+                icon: Icons.filter_list_rounded,
+                label: '${tr(_lang, 'logs')}: ${_logFilterLabels[_logFilter]}',
+                active: _logFilter != 'all',
+                onTap: () => _pickOptionSheet<String>(
+                  title: tr(_lang, 'logs'),
+                  subtitle: 'בחרו אילו שיחות להציג',
+                  options: _logFilterLabels.entries.toList(),
+                  currentValue: _logFilter,
+                  onSelected: (v) => _logFilter = v,
+                ),
               ),
             ],
           ),
         ),
         Expanded(
           child: grouped.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text(
-                    'אין רשומות שיחה להצגה',
-                    style: TextStyle(color: Color(0xFF94A3B8)),
+                    tr(_lang, 'noLogs'),
+                    style: const TextStyle(color: Color(0xFF94A3B8)),
                   ),
                 )
               : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
                   itemCount: grouped.length,
                   itemBuilder: (_, idx) {
                     final item = grouped[idx];
@@ -1799,24 +1504,16 @@ class _DialerHomePageState extends State<DialerHomePage> {
                     final count = (item['count'] as int?) ?? 1;
                     final type = (item['type'] ?? '').toString();
                     final dateMs = (item['date'] as int?) ?? 0;
-                    final tint = type == 'missed'
-                        ? const Color(0xFFF87171)
-                        : const Color(0xFF38BDF8);
                     return _GlowFocus(
                       margin: const EdgeInsets.only(bottom: 7),
                       radius: 14,
-                      onActivate: () => _openLogDetailsSheet(item),
+                      onActivate: () => _placeCall(numStr, label: title),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 8),
                         decoration: BoxDecoration(
                           color: const Color(0xB80D1321),
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: type == 'missed'
-                                ? const Color(0x44F87171)
-                                : const Color(0x1EFFFFFF),
-                          ),
                         ),
                         child: Row(
                           children: [
@@ -1842,16 +1539,17 @@ class _DialerHomePageState extends State<DialerHomePage> {
                                     ),
                                   ),
                                   Text(
-                                    fmtCallTimestamp(dateMs),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontSize: 11, color: tint),
+                                    fmtCallTimestamp(dateMs, _lang),
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: Color(0xFF94A3B8),
+                                    ),
                                   ),
                                 ],
                               ),
                             ),
-                            const Icon(Icons.chevron_left_rounded,
-                                size: 19, color: Color(0xFF94A3B8)),
+                            const Icon(Icons.call_rounded,
+                                size: 18, color: Color(0xFF10B981)),
                           ],
                         ),
                       ),
@@ -1866,43 +1564,34 @@ class _DialerHomePageState extends State<DialerHomePage> {
   Widget _buildDialerTab() {
     final matches = _dial.isEmpty
         ? <Map<String, dynamic>>[]
-        : (_contacts.where((c) {
-            final numNorm = normalizePhone((c['number'] ?? '').toString());
-            final name = (c['name'] ?? '').toString();
-            return numNorm.contains(_dial) ||
-                nameToDigits(name).contains(_dial) ||
-                name.toLowerCase().contains(_dial.toLowerCase());
-          }).toList()
-            ..sort((a, b) {
-              final af = _favNumbers
-                  .contains(normalizePhone((a['number'] ?? '').toString()));
-              final bf = _favNumbers
-                  .contains(normalizePhone((b['number'] ?? '').toString()));
-              if (af != bf) return af ? -1 : 1;
-              return (a['name'] ?? '')
-                  .toString()
-                  .compareTo((b['name'] ?? '').toString());
-            }))
+        : _contacts
+            .where((c) {
+              final numNorm = normalizePhone((c['number'] ?? '').toString());
+              final name = (c['name'] ?? '').toString();
+              return numNorm.contains(_dial) ||
+                  nameToDigits(name).contains(_dial) ||
+                  name.toLowerCase().contains(_dial.toLowerCase());
+            })
             .take(3)
             .toList();
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
       children: [
         Row(
           children: [
-            PhoneKolCallBadge(size: 38, active: _dial.isNotEmpty),
+            PhoneKolCallBadge(size: 36, active: _dial.isNotEmpty),
             const SizedBox(width: 10),
             Expanded(
               child: Directionality(
                 textDirection: TextDirection.ltr,
                 child: Text(
-                  _dial.isEmpty ? 'הקישו מספר או שם' : _dial,
+                  _dial.isEmpty ? tr(_lang, 'typeNumber') : _dial,
                   textAlign: TextAlign.right,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: _dial.isEmpty ? 15 : 27,
+                    fontSize: _dial.isEmpty ? 14 : 26,
                     fontWeight: FontWeight.w900,
                     color: _dial.isEmpty
                         ? const Color(0xFF94A3B8)
@@ -1926,15 +1615,13 @@ class _DialerHomePageState extends State<DialerHomePage> {
               ),
           ],
         ),
-        if (matches.isNotEmpty) ...[
-          const SizedBox(height: 6),
-          ...matches.map((m) {
-            final name = (m['name'] ?? '').toString();
-            final number = (m['number'] ?? '').toString();
-            return _GlowFocus(
-              margin: const EdgeInsets.only(bottom: 5),
+        ...matches.map((m) => _GlowFocus(
+              margin: const EdgeInsets.only(top: 5),
               radius: 12,
-              onActivate: () => _placeCall(number, label: name),
+              onActivate: () => _placeCall(
+                (m['number'] ?? '').toString(),
+                label: (m['name'] ?? '').toString(),
+              ),
               child: Container(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1942,31 +1629,13 @@ class _DialerHomePageState extends State<DialerHomePage> {
                   color: const Color(0x2038BDF8),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Row(
-                  children: [
-                    ContactAvatar(
-                      name: name,
-                      photoBytes: tryDecodeB64(m['photoB64']),
-                      size: 30,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        '$name • $number',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 12, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    const Icon(Icons.call_rounded,
-                        size: 16, color: Color(0xFF38BDF8)),
-                  ],
+                child: Text(
+                  '${m['name']} • ${m['number']}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-            );
-          }),
-        ],
+            )),
         const SizedBox(height: 8),
         Directionality(
           textDirection: TextDirection.ltr,
@@ -1976,9 +1645,9 @@ class _DialerHomePageState extends State<DialerHomePage> {
             itemCount: _keypad.length,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 3,
-              mainAxisSpacing: 7,
-              crossAxisSpacing: 7,
-              childAspectRatio: 1.72,
+              mainAxisSpacing: 6,
+              crossAxisSpacing: 6,
+              childAspectRatio: 1.75,
             ),
             itemBuilder: (_, idx) {
               final k = _keypad[idx];
@@ -1997,7 +1666,6 @@ class _DialerHomePageState extends State<DialerHomePage> {
                   decoration: BoxDecoration(
                     color: const Color(0xB80D1321),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0x22FFFFFF)),
                   ),
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -2005,20 +1673,13 @@ class _DialerHomePageState extends State<DialerHomePage> {
                       Text(
                         digit,
                         style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                        ),
+                            fontSize: 20, fontWeight: FontWeight.w900),
                       ),
                       if (k['sub']!.isNotEmpty)
                         Text(
                           k['sub']!,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 9,
-                            color: Color(0xFF94A3B8),
-                          ),
+                              fontSize: 8.5, color: Color(0xFF94A3B8)),
                         ),
                     ],
                   ),
@@ -2027,56 +1688,25 @@ class _DialerHomePageState extends State<DialerHomePage> {
             },
           ),
         ),
-        const SizedBox(height: 10),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (_dial.isNotEmpty) ...[
-              _pill(
-                icon: Icons.person_add_alt_1_rounded,
-                label: 'שמור',
-                onTap: () => _openContactEditorPage(initialNumber: _dial),
+        const SizedBox(height: 8),
+        Center(
+          child: _GlowFocus(
+            radius: 28,
+            onActivate: () => _placeCall(_dial),
+            child: Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF10B981),
+                borderRadius: BorderRadius.circular(28),
               ),
-              const SizedBox(width: 8),
-            ],
-            _pill(
-              icon: Icons.content_paste_rounded,
-              label: 'הדבק',
-              onTap: () async {
-                final data = await Clipboard.getData('text/plain');
-                final clean = normalizePhone(data?.text ?? '');
-                if (clean.isNotEmpty) setState(() => _dial = clean);
-              },
-            ),
-            const SizedBox(width: 10),
-            _GlowFocus(
-              radius: 30,
-              onActivate: () => _placeCall(_dial),
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 24, vertical: 11),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF10B981),
-                  borderRadius: BorderRadius.circular(30),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.call_rounded, size: 22, color: Colors.white),
-                    SizedBox(width: 6),
-                    Text(
-                      'חייג',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
+              child: Text(
+                tr(_lang, 'dial'),
+                style: const TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w900),
               ),
             ),
-          ],
+          ),
         ),
       ],
     );
@@ -2098,93 +1728,75 @@ class _DialerHomePageState extends State<DialerHomePage> {
       return '${c['name']} ${c['number']}'.toLowerCase().contains(q);
     }).toList()
       ..sort((a, b) {
+        final an = (a['name'] ?? '').toString();
+        final bn = (b['name'] ?? '').toString();
         final af = _favNumbers
             .contains(normalizePhone((a['number'] ?? '').toString()));
         final bf = _favNumbers
             .contains(normalizePhone((b['number'] ?? '').toString()));
         if (af != bf) return af ? -1 : 1;
-        return (a['name'] ?? '')
-            .toString()
-            .compareTo((b['name'] ?? '').toString());
+        final ab = _scriptBucket(an, _sortMode);
+        final bb = _scriptBucket(bn, _sortMode);
+        if (ab != bb) return ab.compareTo(bb);
+        return an.toLowerCase().compareTo(bn.toLowerCase());
       });
 
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
           child: Row(
             children: [
               Expanded(
                 child: TextField(
                   controller: _contactSearchCtrl,
                   onChanged: (v) => setState(() => _contactQuery = v),
-                  decoration: const InputDecoration(
-                    hintText: 'חיפוש איש קשר או מספר...',
+                  decoration: InputDecoration(
+                    hintText: tr(_lang, 'searchHint'),
                     isDense: true,
                     filled: true,
-                    fillColor: Color(0xB80D1321),
+                    fillColor: const Color(0xB80D1321),
                   ),
                 ),
               ),
               const SizedBox(width: 6),
               _pill(
-                icon: Icons.person_add_alt_1_rounded,
-                label: 'חדש',
+                icon: Icons.sort_by_alpha_rounded,
+                label: _sortLabels[_sortMode] ?? tr(_lang, 'sortLabel'),
                 active: true,
-                onTap: () => _openContactEditorPage(),
+                onTap: () => _pickOptionSheet<String>(
+                  title: tr(_lang, 'sortTitle'),
+                  subtitle: 'עברית, אנגלית או ספרות תחילה',
+                  options: _sortLabels.entries.toList(),
+                  currentValue: _sortMode,
+                  onSelected: (v) async {
+                    _sortMode = v;
+                    await _prefs?.setString('pc_sort', v);
+                  },
+                ),
               ),
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: _pill(
-              icon: Icons.label_outline_rounded,
-              label: 'תווית: $_selectedGroup',
-              active: _selectedGroup != 'הכול',
-              onTap: () => _pickOptionSheet<String>(
-                title: 'סינון לפי תווית',
-                subtitle: 'בחרו קבוצת אנשי קשר',
-                options: _groupChoices
-                    .map((g) => MapEntry<String, String>(g, g))
-                    .toList(),
-                currentValue: _selectedGroup,
-                onSelected: (v) => _selectedGroup = v,
-              ),
-            ),
-          ),
-        ),
         Expanded(
           child: list.isEmpty
-              ? const Center(
+              ? Center(
                   child: Text(
-                    'לא נמצאו אנשי קשר',
-                    style: TextStyle(color: Color(0xFF94A3B8)),
+                    tr(_lang, 'noContacts'),
+                    style: const TextStyle(color: Color(0xFF94A3B8)),
                   ),
                 )
               : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
                   itemCount: list.length,
                   itemBuilder: (_, idx) {
                     final c = list[idx];
                     final name = (c['name'] ?? '').toString();
                     final numStr = (c['number'] ?? '').toString();
-                    final norm = normalizePhone(numStr);
-                    final fav = _favNumbers.contains(norm);
                     return _GlowFocus(
                       margin: const EdgeInsets.only(bottom: 7),
                       radius: 14,
-                      onActivate: () => _openContactEditorPage(
-                        contactId: (c['id'] ?? '').toString(),
-                        initialName: name,
-                        initialNumber: numStr,
-                        initialSecondary:
-                            (c['secondaryNumber'] ?? '').toString(),
-                        initialNote: (c['note'] ?? '').toString(),
-                        initialPhotoB64: (c['photoB64'] ?? '').toString(),
-                      ),
+                      onActivate: () => _placeCall(numStr, label: name),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 10, vertical: 8),
@@ -2213,8 +1825,6 @@ class _DialerHomePageState extends State<DialerHomePage> {
                                   ),
                                   Text(
                                     numStr,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       fontSize: 11,
                                       color: Color(0xFF94A3B8),
@@ -2223,31 +1833,8 @@ class _DialerHomePageState extends State<DialerHomePage> {
                                 ],
                               ),
                             ),
-                            IconButton(
-                              icon: const Icon(Icons.call_rounded,
-                                  size: 19, color: Color(0xFF10B981)),
-                              onPressed: () => _placeCall(numStr, label: name),
-                            ),
-                            IconButton(
-                              icon: Icon(
-                                fav
-                                    ? Icons.star_rounded
-                                    : Icons.star_border_rounded,
-                                size: 19,
-                                color: fav ? const Color(0xFFF59E0B) : null,
-                              ),
-                              onPressed: () async {
-                                setState(() {
-                                  if (_favNumbers.contains(norm)) {
-                                    _favNumbers.remove(norm);
-                                  } else {
-                                    _favNumbers.add(norm);
-                                  }
-                                });
-                                await _prefs?.setStringList(
-                                    'pc_favs', _favNumbers.toList());
-                              },
-                            ),
+                            const Icon(Icons.call_rounded,
+                                size: 18, color: Color(0xFF10B981)),
                           ],
                         ),
                       ),
@@ -2259,370 +1846,86 @@ class _DialerHomePageState extends State<DialerHomePage> {
     );
   }
 
-  Widget _buildBlockSubpage() {
-    return ListView(
-      padding: const EdgeInsets.all(12),
-      children: [
-        Align(
-          alignment: Alignment.centerRight,
-          child: _pill(
-            icon: Icons.arrow_forward_rounded,
-            label: 'חזרה להגדרות',
-            onTap: () => setState(() => _inBlockSubpage = false),
-          ),
-        ),
-        const SizedBox(height: 10),
-        _settingsCard('סינון וחסימת שיחות במכשיר', [
-          _settingSelectRow(
-            icon: Icons.shield_outlined,
-            title: 'פעולה בשיחה חסומה',
-            subtitle: 'בחרו איך לטפל במספרים חסומים',
-            valueLabel: _blockModeLabels[_blockMode] ?? 'דחייה שקטה',
-            onTap: () => _pickOptionSheet<String>(
-              title: 'פעולה בשיחה חסומה',
-              subtitle: 'פועל מקומית ללא צורך ברשת',
-              options: _blockModeLabels.entries.toList(),
-              currentValue: _blockMode,
-              onSelected: (v) async {
-                _blockMode = v;
-                await _prefs?.setString('pc_block_mode', v);
-                await _syncNativeRules();
-              },
-            ),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('חסימת מספרים חסויים',
-                style: TextStyle(fontSize: 13)),
-            value: _blockHidden,
-            onChanged: (v) async {
-              setState(() => _blockHidden = v);
-              await _prefs?.setBool('pc_block_hidden', v);
-              await _syncNativeRules();
-            },
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _blockRuleCtrl,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    hintText: 'מספר או קידומת (למשל 077)...',
-                    isDense: true,
-                    filled: true,
-                    fillColor: Color(0xFF060A14),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 6),
-              _pill(
-                icon: Icons.block_rounded,
-                label: 'חסום',
-                active: true,
-                onTap: () async {
-                  final rule = normalizePhone(_blockRuleCtrl.text);
-                  if (rule.isEmpty || _blockedRules.contains(rule)) return;
-                  _blockRuleCtrl.clear();
-                  setState(() => _blockedRules.add(rule));
-                  await _prefs?.setStringList('pc_blocked', _blockedRules);
-                  await _syncNativeRules();
-                },
-              ),
-            ],
-          ),
-          if (_blockedRules.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: _blockedRules
-                  .map((r) => _pill(
-                        icon: Icons.close_rounded,
-                        label: r,
-                        active: true,
-                        onTap: () async {
-                          setState(() => _blockedRules.remove(r));
-                          await _prefs?.setStringList(
-                              'pc_blocked', _blockedRules);
-                          await _syncNativeRules();
-                        },
-                      ))
-                  .toList(),
-            ),
-          ],
-        ]),
-      ],
-    );
-  }
-
-  Widget _buildAboutSubpage() {
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        Align(
-          alignment: Alignment.centerRight,
-          child: _pill(
-            icon: Icons.arrow_forward_rounded,
-            label: 'חזרה להגדרות',
-            onTap: () => setState(() => _inAboutSubpage = false),
-          ),
-        ),
-        const SizedBox(height: 12),
-        _settingsCard('אודות • פוֹן קוֹל', [
-          const Text(
-            'Phone Call • גרסה 3.0 • מבית פוֹן קוֹל',
-            style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w900),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'האפליקציה פותחה על ידי פוֹן קוֹל — כל מה שצריך לפלאפון הכשר במקום אחד. תמיכה: phonekol6512@gmail.com',
-            style: TextStyle(
-                fontSize: 12.8, color: Color(0xFFCBD5E1), height: 1.5),
-          ),
-          const SizedBox(height: 10),
-          const Text(
-            'מבית פוֹן קוֹל מחכות לכם עוד מגוון רחב של אפליקציות וכלים חכמים למכשיר הכשר וחצי הטאץ׳ — כולם מתעדכנים ומתרחבים כל הזמן באתר שלנו.',
-            style: TextStyle(
-                fontSize: 12.3, color: Color(0xFFE2E8F0), height: 1.55),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _pill(
-                icon: Icons.public_rounded,
-                label: 'אתר פוֹן קוֹל',
-                active: true,
-                onTap: () =>
-                    kCall.invokeMethod('openUrl', {'url': kPhoneKolSite}),
-              ),
-              _pill(
-                icon: Icons.call_rounded,
-                label: '077-301-6512',
-                active: true,
-                onTap: () =>
-                    kCall.invokeMethod('openUrl', {'url': 'tel:0773016512'}),
-              ),
-            ],
-          ),
-        ]),
-      ],
-    );
-  }
-
   Widget _buildSettingsTab() {
-    if (_inAboutSubpage) return _buildAboutSubpage();
-    if (_inBlockSubpage) return _buildBlockSubpage();
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
-        const Text(
-          'הגדרות',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+        Text(
+          tr(_lang, 'settings'),
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
         ),
         const SizedBox(height: 10),
-        _settingsCard('רמת מכשיר וחייגן ראשי', [
-          _settingSelectRow(
-            icon: Icons.verified_user_outlined,
-            title: 'רמת אפשרויות במכשיר',
-            subtitle: 'קובע אילו פעולות מופיעות ביומן ובכרטיסים',
-            valueLabel: _deviceTierLabels[_deviceTier] ?? 'חצי טאץ׳',
-            onTap: () => _pickOptionSheet<String>(
-              title: 'רמת אפשרויות במכשיר',
-              subtitle: 'מותאם למכשיר כשר מלא או חצי טאץ׳',
-              options: _deviceTierLabels.entries.toList(),
-              currentValue: _deviceTier,
-              onSelected: (v) async {
-                _deviceTier = v;
-                await _prefs?.setString('pc_tier', v);
-              },
-            ),
-          ),
-          _settingSelectRow(
-            icon: Icons.phone_in_talk_rounded,
-            title: 'הגדרת Phone Call כחייגן ראשי',
-            subtitle: 'מפעיל מסך שיחה מלא עם תמונת רקע',
-            valueLabel: _isDefaultDialer ? 'פעיל' : 'לחצו להגדרה',
-            onTap: () async {
-              await kCall.invokeMethod('requestDefaultDialer');
-              await _syncNativeRules();
-              if (mounted) setState(() {});
+        _pill(
+          icon: Icons.translate_rounded,
+          label: '${tr(_lang, 'langTitle')}: ${_langLabels[_lang]}',
+          active: true,
+          onTap: () => _pickOptionSheet<String>(
+            title: tr(_lang, 'langTitle'),
+            subtitle: 'עברית / יידיש / English',
+            options: _langLabels.entries.toList(),
+            currentValue: _lang,
+            onSelected: (v) async {
+              _lang = v;
+              await _prefs?.setString('pc_lang', v);
             },
           ),
-          _settingSelectRow(
-            icon: Icons.block_rounded,
-            title: 'רשימת חסימה ומספרים חסויים',
-            subtitle: 'מספרים מלאים או קידומות שיווק',
-            valueLabel: '${_blockedRules.length} כללים',
-            onTap: () => setState(() => _inBlockSubpage = true),
+        ),
+        const SizedBox(height: 8),
+        _pill(
+          icon: Icons.sort_by_alpha_rounded,
+          label: '${tr(_lang, 'sortTitle')}: ${_sortLabels[_sortMode]}',
+          onTap: () => _pickOptionSheet<String>(
+            title: tr(_lang, 'sortTitle'),
+            subtitle: 'עברית, אנגלית או ספרות תחילה',
+            options: _sortLabels.entries.toList(),
+            currentValue: _sortMode,
+            onSelected: (v) async {
+              _sortMode = v;
+              await _prefs?.setString('pc_sort', v);
+            },
           ),
-        ]),
-        _settingsCard('חיוג, סים ואנשי קשר', [
-          _settingSelectRow(
-            icon: Icons.sim_card_rounded,
-            title: 'כרטיס סים לחיוג',
-            subtitle: 'בחירת קו ברירת מחדל לשיחות יוצאות',
-            valueLabel: _simLabels[_simPref] ?? 'שאל בכל שיחה',
-            onTap: () => _pickOptionSheet<String>(
-              title: 'כרטיס סים לחיוג',
-              subtitle: 'בחרו קו מתוך הרשימה',
-              options: _simLabels.entries.toList(),
-              currentValue: _simPref,
-              onSelected: (v) async {
-                _simPref = v;
-                await _prefs?.setString('pc_sim', v);
-                await _exportStateToLauncher();
-              },
-            ),
-          ),
-          _settingSelectRow(
-            icon: Icons.dialpad_rounded,
-            title: 'חיוג מהיר (מקשים 2–9)',
-            subtitle: 'בחירת איש קשר ישירות מהרשימה',
-            valueLabel: '${_speedDial.length} מוגדרים',
-            onTap: () => _pickOptionSheet<String>(
-              title: 'בחירת מקש חיוג מהיר',
-              subtitle: 'בחרו מקש לשיוך איש קשר',
-              options: ['2', '3', '4', '5', '6', '7', '8', '9']
-                  .map((d) => MapEntry<String, String>(
-                        d,
-                        _speedDial[d]?.isNotEmpty == true
-                            ? 'מקש $d • ${_speedDial[d]}'
-                            : 'מקש $d • פנוי',
-                      ))
-                  .toList(),
-              currentValue: '2',
-              onSelected: (digit) async {
-                if (_contacts.isEmpty) {
-                  _toast('אין אנשי קשר זמינים');
-                  return;
-                }
-                await _pickOptionSheet<String>(
-                  title: 'בחירת איש קשר למקש $digit',
-                  subtitle: 'לחיצה ארוכה על $digit תחייג אליו',
-                  options: _contacts
-                      .take(40)
-                      .map((c) => MapEntry<String, String>(
-                            normalizePhone((c['number'] ?? '').toString()),
-                            '${c['name']} • ${c['number']}',
-                          ))
-                      .toList(),
-                  currentValue: _speedDial[digit] ?? '',
-                  onSelected: (numStr) async {
-                    _speedDial[digit] = numStr;
-                    await _prefs?.setString(
-                        'pc_speed_dial', jsonEncode(_speedDial));
-                    _toast('מקש $digit שויך אל $numStr');
-                  },
-                );
-              },
-            ),
-          ),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              _pill(
-                icon: Icons.merge_type_rounded,
-                label: 'מיזוג כפילויות',
-                onTap: _mergeDuplicateContacts,
-              ),
-              _pill(
-                icon: Icons.upload_file_rounded,
-                label: 'ייצוא גיבוי VCF',
-                onTap: () async {
-                  final path =
-                      await kCall.invokeMethod<String>('exportVcf') ?? '';
-                  _toast(path.isNotEmpty ? 'נשמר: $path' : 'הייצוא נכשל');
-                },
-              ),
-              _pill(
-                icon: Icons.download_rounded,
-                label: 'ייבוא גיבוי VCF',
-                onTap: () async {
-                  final n = await kCall.invokeMethod<int>('importVcf') ?? 0;
-                  await _refreshPhoneData();
-                  _toast('יובאו $n אנשי קשר');
-                },
-              ),
-            ],
-          ),
-        ]),
-        _settingsCard('הקראת קול, נגן ומסך הבית', [
-          _settingSelectRow(
-            icon: Icons.record_voice_over_rounded,
-            title: 'הקראת שם מתקשר בעברית',
+        ),
+        const SizedBox(height: 8),
+        _pill(
+          icon: Icons.phone_in_talk_rounded,
+          label: _isDefaultDialer
+              ? 'חייגן ברירת מחדל: פעיל'
+              : 'הגדר כחייגן ברירת מחדל',
+          active: _isDefaultDialer,
+          onTap: () async {
+            await kCall.invokeMethod('requestDefaultDialer');
+            await _syncNativeRules();
+            if (mounted) setState(() {});
+          },
+        ),
+        const SizedBox(height: 8),
+        _pill(
+          icon: Icons.record_voice_over_rounded,
+          label: 'הקראת שם: ${_ttsModeLabels[_ttsMode]}',
+          onTap: () => _pickOptionSheet<String>(
+            title: 'הקראת שם מתקשר',
             subtitle: 'ברירת מחדל: שיחה נכנסת בלבד',
-            valueLabel: _ttsModeLabels[_ttsMode] ?? 'שיחה נכנסת בלבד',
-            onTap: () => _pickOptionSheet<String>(
-              title: 'הקראת קול בעברית',
-              subtitle: 'בחרו מתי להקריא את שם המתקשר או המספר',
-              options: _ttsModeLabels.entries.toList(),
-              currentValue: _ttsMode,
-              onSelected: (v) async {
-                _ttsMode = v;
-                await _prefs?.setString('pc_tts_mode', v);
-                await _syncNativeRules();
-              },
-            ),
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('השהיה והמשך אוטומטי של Phone Play',
-                style: TextStyle(fontSize: 13)),
-            value: _pauseMusicOnCall,
-            onChanged: (v) async {
-              setState(() => _pauseMusicOnCall = v);
-              await _prefs?.setBool('pc_pause_music', v);
+            options: _ttsModeLabels.entries.toList(),
+            currentValue: _ttsMode,
+            onSelected: (v) async {
+              _ttsMode = v;
+              await _prefs?.setString('pc_tts_mode', v);
               await _syncNativeRules();
             },
           ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('חיבור וסנכרון חי מול Phone Home',
-                style: TextStyle(fontSize: 13)),
-            value: _externalLink,
-            onChanged: (v) async {
-              setState(() => _externalLink = v);
-              await _prefs?.setBool('pc_ext_link', v);
-              await _syncNativeRules();
-              await _exportStateToLauncher();
-            },
-          ),
-          Align(
-            alignment: Alignment.centerRight,
-            child: _pill(
-              icon: Icons.info_outline_rounded,
-              label: 'אודות • פוֹן קוֹל',
-              onTap: () => setState(() => _inAboutSubpage = true),
-            ),
-          ),
-        ]),
+        ),
       ],
     );
-  }
-
-  KeyEventResult _handleHardwareDigitKey(FocusNode node, KeyEvent ev) {
-    if (ev is! KeyDownEvent) return KeyEventResult.ignored;
-    final label = ev.character ?? '';
-    if (label.length == 1 && RegExp(r'^[0-9*#]$').hasMatch(label)) {
-      if (_tab != 1) {
-        setState(() {
-          _tab = 1;
-          _dial += label;
-        });
-        return KeyEventResult.handled;
-      }
-    }
-    return KeyEventResult.ignored;
   }
 
   @override
   Widget build(BuildContext context) {
+    final isRtl = _lang != 'en';
     if (_callState != 'idle' && !_callMinimized) {
-      return _buildFullScreenCallOverlay();
+      return Directionality(
+        textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+        child: _buildFullScreenCallOverlay(),
+      );
     }
     final pages = <Widget>[
       _buildLogsTab(),
@@ -2632,15 +1935,15 @@ class _DialerHomePageState extends State<DialerHomePage> {
     ];
     final safeTab = _tab.clamp(0, pages.length - 1);
 
-    const navItems = <Map<String, dynamic>>[
-      {'icon': Icons.history_rounded, 'label': 'יומן', 'idx': 0},
-      {'icon': Icons.dialpad_rounded, 'label': 'חייגן', 'idx': 1},
-      {'icon': Icons.contacts_rounded, 'label': 'אנשי קשר', 'idx': 2},
-      {'icon': Icons.settings_rounded, 'label': 'הגדרות', 'idx': 3},
+    final navItems = <Map<String, dynamic>>[
+      {'icon': Icons.history_rounded, 'label': tr(_lang, 'logs'), 'idx': 0},
+      {'icon': Icons.dialpad_rounded, 'label': tr(_lang, 'dialer'), 'idx': 1},
+      {'icon': Icons.contacts_rounded, 'label': tr(_lang, 'contacts'), 'idx': 2},
+      {'icon': Icons.settings_rounded, 'label': tr(_lang, 'settings'), 'idx': 3},
     ];
 
-    return Focus(
-      onKeyEvent: _handleHardwareDigitKey,
+    return Directionality(
+      textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
       child: Scaffold(
         body: Container(
           decoration: const BoxDecoration(
@@ -2655,330 +1958,71 @@ class _DialerHomePageState extends State<DialerHomePage> {
               ],
             ),
           ),
-          child: SafeArea(
-            child: Column(
-              children: [
-                if (_callState != 'idle') _buildOngoingCallBanner(),
-                Expanded(child: pages[safeTab]),
-              ],
-            ),
-          ),
+          child: SafeArea(child: pages[safeTab]),
         ),
         bottomNavigationBar: SafeArea(
           top: false,
-          child: Container(
-            margin: const EdgeInsets.fromLTRB(6, 4, 6, 6),
-            padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-            decoration: BoxDecoration(
-              color: const Color(0xE00B111E),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0x28FFFFFF)),
-            ),
-            child: Row(
-              children: navItems.map((item) {
-                final idx = item['idx'] as int;
-                final active = safeTab == idx;
-                final color =
-                    active ? const Color(0xFF38BDF8) : const Color(0xFFCBD5E1);
-                return Expanded(
-                  child: _GlowFocus(
-                    radius: 12,
-                    onActivate: () => setState(() {
-                      _inAboutSubpage = false;
-                      _inBlockSubpage = false;
-                      _tab = idx;
-                    }),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 5),
-                      decoration: BoxDecoration(
-                        color: active
-                            ? const Color(0x2838BDF8)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(item['icon'] as IconData,
-                              size: 18, color: color),
-                          const SizedBox(height: 2),
-                          Text(
-                            item['label'] as String,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: color,
-                            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_callState != 'idle') _buildDockedCallPlayerBar(),
+              Container(
+                margin: const EdgeInsets.fromLTRB(6, 4, 6, 6),
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+                decoration: BoxDecoration(
+                  color: const Color(0xE00B111E),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0x28FFFFFF)),
+                ),
+                child: Row(
+                  children: navItems.map((item) {
+                    final idx = item['idx'] as int;
+                    final active = safeTab == idx;
+                    final color = active
+                        ? const Color(0xFF38BDF8)
+                        : const Color(0xFFCBD5E1);
+                    return Expanded(
+                      child: _GlowFocus(
+                        radius: 12,
+                        onActivate: () => setState(() {
+                          _inAboutSubpage = false;
+                          _inBlockSubpage = false;
+                          _tab = idx;
+                        }),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 5),
+                          decoration: BoxDecoration(
+                            color: active
+                                ? const Color(0x2838BDF8)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(12),
                           ),
-                        ],
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(item['icon'] as IconData,
+                                  size: 18, color: color),
+                              const SizedBox(height: 2),
+                              Text(
+                                item['label'] as String,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: color,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ContactEditorScreen extends StatefulWidget {
-  final String contactId;
-  final String initialName;
-  final String initialNumber;
-  final String initialSecondary;
-  final String initialNote;
-  final String initialPhotoB64;
-  final String initialGroup;
-  final String initialSim;
-  final Map<String, String> simLabels;
-  final Future<void> Function(String number, String group, String sim)
-      onSavedMeta;
-
-  const _ContactEditorScreen({
-    required this.contactId,
-    required this.initialName,
-    required this.initialNumber,
-    required this.initialSecondary,
-    required this.initialNote,
-    required this.initialPhotoB64,
-    required this.initialGroup,
-    required this.initialSim,
-    required this.simLabels,
-    required this.onSavedMeta,
-  });
-
-  @override
-  State<_ContactEditorScreen> createState() => _ContactEditorScreenState();
-}
-
-class _ContactEditorScreenState extends State<_ContactEditorScreen> {
-  late final TextEditingController _nameCtrl;
-  late final TextEditingController _numCtrl;
-  late final TextEditingController _secCtrl;
-  late final TextEditingController _noteCtrl;
-  late String _photoB64;
-  late String _group;
-  late String _sim;
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameCtrl = TextEditingController(text: widget.initialName);
-    _numCtrl = TextEditingController(text: widget.initialNumber);
-    _secCtrl = TextEditingController(text: widget.initialSecondary);
-    _noteCtrl = TextEditingController(text: widget.initialNote);
-    _photoB64 = widget.initialPhotoB64;
-    _group = widget.initialGroup;
-    _sim = widget.initialSim;
-  }
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _numCtrl.dispose();
-    _secCtrl.dispose();
-    _noteCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickPhoto() async {
-    try {
-      final b64 = await kCall.invokeMethod<String>('pickContactPhoto') ?? '';
-      if (b64.isNotEmpty && mounted) {
-        setState(() => _photoB64 = b64);
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _save() async {
-    final name = _nameCtrl.text.trim();
-    final number = normalizePhone(_numCtrl.text);
-    final secondary = normalizePhone(_secCtrl.text);
-    final note = _noteCtrl.text.trim();
-    if (name.isEmpty || number.isEmpty) return;
-
-    setState(() => _saving = true);
-    await widget.onSavedMeta(number, _group, _sim);
-    try {
-      await kCall.invokeMethod('upsertContact', {
-        'id': widget.contactId,
-        'name': name,
-        'number': number,
-        'secondaryNumber': secondary,
-        'note': note,
-        'photoB64': _photoB64,
-      });
-    } catch (_) {}
-    if (mounted) Navigator.pop(context, true);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final photoBytes = tryDecodeB64(_photoB64);
-    final previewName =
-        _nameCtrl.text.trim().isEmpty ? 'איש קשר' : _nameCtrl.text.trim();
-    return Directionality(
-      textDirection: TextDirection.rtl,
-      child: Scaffold(
-        backgroundColor: const Color(0xFF04070D),
-        appBar: AppBar(
-          backgroundColor: const Color(0xFF081222),
-          title: Text(
-            widget.contactId.isEmpty ? 'איש קשר חדש' : 'עריכת איש קשר',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
-          ),
-          actions: [
-            TextButton(
-              onPressed: _saving ? null : _save,
-              child: const Text(
-                'שמור',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w900,
-                  color: Color(0xFF38BDF8),
-                ),
-              ),
-            ),
-          ],
-        ),
-        body: ListView(
-          padding: const EdgeInsets.all(14),
-          children: [
-            Center(
-              child: ContactAvatar(
-                name: previewName,
-                photoBytes: photoBytes,
-                size: 92,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                TextButton.icon(
-                  onPressed: _pickPhoto,
-                  icon: const Icon(Icons.photo_library_outlined, size: 18),
-                  label: Text(
-                    photoBytes == null ? 'הוסף תמונה' : 'החלף תמונה',
-                  ),
-                ),
-                if (photoBytes != null)
-                  TextButton.icon(
-                    onPressed: () => setState(() => _photoB64 = ''),
-                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                    label: const Text('הסר תמונה'),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _nameCtrl,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                labelText: 'שם מלא',
-                filled: true,
-                fillColor: Color(0xB80D1321),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _numCtrl,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(
-                labelText: 'מספר טלפון ראשי',
-                filled: true,
-                fillColor: Color(0xB80D1321),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _secCtrl,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(
-                labelText: 'מספר נוסף (אופציונלי)',
-                filled: true,
-                fillColor: Color(0xB80D1321),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _noteCtrl,
-              maxLines: 2,
-              decoration: const InputDecoration(
-                labelText: 'הערה',
-                filled: true,
-                fillColor: Color(0xB80D1321),
-              ),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              'תווית',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF38BDF8),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              children: ['משפחה', 'עבודה', 'כולל']
-                  .map(
-                    (g) => ChoiceChip(
-                      label: Text(g),
-                      selected: _group == g,
-                      onSelected: (_) => setState(() => _group = g),
-                    ),
-                  )
-                  .toList(),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              'כרטיס סים קבוע לאיש קשר זה',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-                color: Color(0xFF38BDF8),
-              ),
-            ),
-            const SizedBox(height: 6),
-            Wrap(
-              spacing: 6,
-              children: widget.simLabels.entries
-                  .map(
-                    (e) => ChoiceChip(
-                      label: Text(e.value),
-                      selected: _sim == e.key,
-                      onSelected: (_) => setState(() => _sim = e.key),
-                    ),
-                  )
-                  .toList(),
-            ),
-            if (widget.contactId.isNotEmpty) ...[
-              const SizedBox(height: 20),
-              OutlinedButton.icon(
-                onPressed: () async {
-                  await kCall.invokeMethod(
-                    'deleteContact',
-                    {'id': widget.contactId},
-                  );
-                  if (mounted) Navigator.pop(context, true);
-                },
-                icon: const Icon(Icons.delete_forever_rounded,
-                    color: Color(0xFFF87171)),
-                label: const Text(
-                  'מחק איש קשר',
-                  style: TextStyle(color: Color(0xFFFCA5A5)),
+                    );
+                  }).toList(),
                 ),
               ),
             ],
-          ],
+          ),
         ),
       ),
     );
