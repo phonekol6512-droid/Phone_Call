@@ -1,7 +1,7 @@
-name: phone_air
-description: שלט ובקרה חכמה למזגן מבית פוֹן קוֹל
+name: phone_call
+description: חייגן ומנהל אנשי קשר מתקדם מבית פוֹן קוֹל
 publish_to: "none"
-version: 1.1.0+2
+version: 2.0.0+1
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
