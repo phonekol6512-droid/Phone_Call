@@ -1,0 +1,11 @@
+.dart_tool/
+.packages
+.pub/
+build/
+android/
+ios/
+*.apk
+*.aab
+*.keystore
+*.jks
+.DS_Store
