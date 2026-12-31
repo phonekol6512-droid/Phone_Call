@@ -1441,9 +1441,13 @@ jobs:
               (out_dir / "ic_launcher.png").write_bytes(icon_bytes)
               (out_dir / "ic_launcher_round.png").write_bytes(icon_bytes)
           EOF
+      - name: Setup signing keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
           mkdir -p "$HOME/.android"
-          if [ -n "${{ secrets.KEYSTORE_B64 }}" ]; then
-            echo "${{ secrets.KEYSTORE_B64 }}" | base64 -d > "$HOME/.android/debug.keystore"
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
           elif [ ! -f "$HOME/.android/debug.keystore" ]; then
             keytool -genkeypair -noprompt \
               -keystore "$HOME/.android/debug.keystore" \
