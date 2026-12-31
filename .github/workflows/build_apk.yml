@@ -115,6 +115,7 @@ jobs:
           kt_dir.mkdir(parents=True, exist_ok=True)
           kt_path = kt_dir / "MainActivity.kt"
           pkg_line = "package com.qin.phonecall"
+          if True:
 
               notif_rx_kt = textwrap.dedent(r"""
                   __PKG__
