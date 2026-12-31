@@ -237,8 +237,8 @@ jobs:
                       override fun onScreenCall(callDetails: Call.Details) {
                           val sp = getSharedPreferences("phonecall_native", Context.MODE_PRIVATE)
                           val rawNumber = callDetails.handle?.schemeSpecificPart ?: ""
-                          val norm = rawNumber.replace(Regex("[^0-9+]"), "")
-                              .replace(Regex("^\\+972"), "0")
+                          val digits = rawNumber.replace(Regex("[^0-9+]"), "")
+                          val norm = if (digits.startsWith("+972")) "0" + digits.substring(4) else digits
                           val blockHidden = sp.getBoolean("block_hidden", false)
                           val blockMode = sp.getString("block_mode", "reject") ?: "reject"
                           val rules = sp.getStringSet("blocked_rules", emptySet()) ?: emptySet()
@@ -807,10 +807,11 @@ jobs:
                           return try {
                               val sb = StringBuilder()
                               for (c in queryContacts()) {
-                                  sb.append("BEGIN:VCARD\nVERSION:3.0\n")
-                                  sb.append("FN:${c["name"]}\n")
-                                  sb.append("TEL;TYPE=CELL:${c["number"]}\n")
-                                  sb.append("END:VCARD\n")
+                                  sb.appendLine("BEGIN:VCARD")
+                                  sb.appendLine("VERSION:3.0")
+                                  sb.appendLine("FN:${c["name"]}")
+                                  sb.appendLine("TEL;TYPE=CELL:${c["number"]}")
+                                  sb.appendLine("END:VCARD")
                               }
                               val outDir = getExternalFilesDir(null) ?: filesDir
                               val f = File(outDir, "phonekol_contacts.vcf")
