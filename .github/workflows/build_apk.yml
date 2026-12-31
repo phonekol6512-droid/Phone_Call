@@ -109,11 +109,12 @@ jobs:
           txt = txt.replace("</application>", services_xml, 1)
           manifest.write_text(txt, encoding="utf-8")
 
-          kt_files = list(Path("android/app/src/main/kotlin").rglob("MainActivity.kt"))
-          if kt_files:
-              kt_path = kt_files[0]
-              pkg_m = re.search(r"^package\s+([^\s]+)", kt_path.read_text(encoding="utf-8"), re.M)
-              pkg_line = f"package {pkg_m.group(1)}" if pkg_m else "package com.qin.phonecall"
+          for old_kt in Path("android/app/src/main/kotlin").rglob("*.kt"):
+              old_kt.unlink()
+          kt_dir = Path("android/app/src/main/kotlin/com/qin/phonecall")
+          kt_dir.mkdir(parents=True, exist_ok=True)
+          kt_path = kt_dir / "MainActivity.kt"
+          pkg_line = "package com.qin.phonecall"
 
               notif_rx_kt = textwrap.dedent(r"""
                   __PKG__
