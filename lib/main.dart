@@ -2156,7 +2156,10 @@ class _DialerHomePageState extends State<DialerHomePage>
     return ListView(
       padding: const EdgeInsets.all(12),
       children: [
-        Text(tr(_lang, 'settings'), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900)),
+        Text(
+          tr(_lang, 'settings'),
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+        ),
         const SizedBox(height: 10),
         _settingsCard('שפה, מיון ורמת מכשיר', [
           _settingSelectRow(
@@ -2169,7 +2172,10 @@ class _DialerHomePageState extends State<DialerHomePage>
               subtitle: 'בחרו שפה לממשק',
               options: _langLabels.entries.toList(),
               currentValue: _lang,
-              onSelected: (v) async { _lang = v; await _prefs?.setString('pc_lang', v); },
+              onSelected: (v) async {
+                _lang = v;
+                await _prefs?.setString('pc_lang', v);
+              },
             ),
           ),
           _settingSelectRow(
@@ -2182,7 +2188,10 @@ class _DialerHomePageState extends State<DialerHomePage>
               subtitle: 'קובע את סדר התצוגה באנשי הקשר',
               options: _sortLabels.entries.toList(),
               currentValue: _sortMode,
-              onSelected: (v) async { _sortMode = v; await _prefs?.setString('pc_sort', v); },
+              onSelected: (v) async {
+                _sortMode = v;
+                await _prefs?.setString('pc_sort', v);
+              },
             ),
           ),
           _settingSelectRow(
@@ -2195,7 +2204,10 @@ class _DialerHomePageState extends State<DialerHomePage>
               subtitle: 'מותאם למכשיר כשר מלא או חצי טאץ׳',
               options: _deviceTierLabels.entries.toList(),
               currentValue: _deviceTier,
-              onSelected: (v) async { _deviceTier = v; await _prefs?.setString('pc_tier', v); },
+              onSelected: (v) async {
+                _deviceTier = v;
+                await _prefs?.setString('pc_tier', v);
+              },
             ),
           ),
         ]),
@@ -2217,7 +2229,11 @@ class _DialerHomePageState extends State<DialerHomePage>
             value: flashGlobal,
             onChanged: (v) async {
               await _prefs?.setBool('pc_flash_call', v);
-              await kCall.invokeMethod('setSmartCallPrefs', {'flashOnCall': v, 'shakeCount': shakeGlobal, 'shakeSilence': _shakeSilence});
+              await kCall.invokeMethod('setSmartCallPrefs', {
+                'flashOnCall': v,
+                'shakeCount': shakeGlobal,
+                'shakeSilence': _shakeSilence,
+              });
               if (mounted) setState(() {});
             },
           ),
@@ -2225,15 +2241,24 @@ class _DialerHomePageState extends State<DialerHomePage>
             icon: Icons.vibration_rounded,
             title: 'מענה לשיחה בניעור המכשיר',
             subtitle: 'מספר ניעורים רצופים למענה אוטומטי',
-            valueLabel: shakeGlobal == 0 ? 'כבוי' : '\$shakeGlobal ניעורים',
+            valueLabel: shakeGlobal == 0 ? 'כבוי' : shakeGlobal.toString() + ' ניעורים',
             onTap: () => _pickOptionSheet<int>(
               title: 'מענה בניעור המכשיר',
               subtitle: 'בחרו כמה ניעורים יענו לשיחה נכנסת',
-              options: const [MapEntry(0, 'כבוי'), MapEntry(2, '2 ניעורים'), MapEntry(3, '3 ניעורים'), MapEntry(4, '4 ניעורים')],
+              options: const [
+                MapEntry(0, 'כבוי'),
+                MapEntry(2, '2 ניעורים'),
+                MapEntry(3, '3 ניעורים'),
+                MapEntry(4, '4 ניעורים'),
+              ],
               currentValue: shakeGlobal,
               onSelected: (count) async {
                 await _prefs?.setInt('pc_shake_answer', count);
-                await kCall.invokeMethod('setSmartCallPrefs', {'flashOnCall': flashGlobal, 'shakeCount': count, 'shakeSilence': _shakeSilence});
+                await kCall.invokeMethod('setSmartCallPrefs', {
+                  'flashOnCall': flashGlobal,
+                  'shakeCount': count,
+                  'shakeSilence': _shakeSilence,
+                });
               },
             ),
           ),
@@ -2244,14 +2269,18 @@ class _DialerHomePageState extends State<DialerHomePage>
             onChanged: (v) async {
               setState(() => _shakeSilence = v);
               await _prefs?.setBool('pc_shake_silence', v);
-              await kCall.invokeMethod('setSmartCallPrefs', {'flashOnCall': flashGlobal, 'shakeCount': shakeGlobal, 'shakeSilence': v});
+              await kCall.invokeMethod('setSmartCallPrefs', {
+                'flashOnCall': flashGlobal,
+                'shakeCount': shakeGlobal,
+                'shakeSilence': v,
+              });
             },
           ),
           _settingSelectRow(
             icon: Icons.block_rounded,
             title: 'רשימת חסימה ומספרים חסויים',
             subtitle: 'מספרים מלאים או קידומות שיווק',
-            valueLabel: '\${_blockedRules.length} כללים',
+            valueLabel: _blockedRules.length.toString() + ' כללים',
             onTap: () => setState(() => _inBlockSubpage = true),
           ),
         ]),
@@ -2277,25 +2306,36 @@ class _DialerHomePageState extends State<DialerHomePage>
             icon: Icons.dialpad_rounded,
             title: 'חיוג מהיר (מקשים 2–9)',
             subtitle: 'בחירת איש קשר ישירות מהרשימה',
-            valueLabel: '\${_speedDial.length} מוגדרים',
+            valueLabel: _speedDial.length.toString() + ' מוגדרים',
             onTap: () => _pickOptionSheet<String>(
               title: 'בחירת מקש חיוג מהיר',
               subtitle: 'בחרו מקש לשיוך איש קשר',
-              options: ['2', '3', '4', '5', '6', '7', '8', '9']
-                  .map((d) => MapEntry<String, String>(d, _speedDial[d]?.isNotEmpty == true ? 'מקש \$d • \({_speedDial[d]}' : 'מקש \)d • פנוי'))
-                  .toList(),
+              options: ['2', '3', '4', '5', '6', '7', '8', '9'].map((d) {
+                final cur = _speedDial[d] ?? '';
+                final lbl = cur.isNotEmpty
+                    ? 'מקש ' + d + ' • ' + cur
+                    : 'מקש ' + d + ' • פנוי';
+                return MapEntry<String, String>(d, lbl);
+              }).toList(),
               currentValue: '2',
               onSelected: (digit) async {
                 if (_contacts.isEmpty) return;
                 await _pickOptionSheet<String>(
-                  title: 'בחירת איש קשר למקש \$digit',
-                  subtitle: 'לחיצה ארוכה על \$digit תחייג אליו',
-                  options: _contacts.take(40).map((c) => MapEntry<String, String>(normalizePhone((c['number'] ?? '').toString()), '\({c['name']} •\){c['number']}')).toList(),
+                  title: 'בחירת איש קשר למקש ' + digit,
+                  subtitle: 'לחיצה ארוכה על ' + digit + ' תחייג אליו',
+                  options: _contacts.take(40).map((c) {
+                    final nm = (c['name'] ?? '').toString();
+                    final numRaw = (c['number'] ?? '').toString();
+                    return MapEntry<String, String>(
+                      normalizePhone(numRaw),
+                      nm + ' • ' + numRaw,
+                    );
+                  }).toList(),
                   currentValue: _speedDial[digit] ?? '',
                   onSelected: (numStr) async {
                     _speedDial[digit] = numStr;
                     await _prefs?.setString('pc_speed_dial', jsonEncode(_speedDial));
-                    _toast('מקש digit שויך אל numStr');
+                    _toast('מקש ' + digit + ' שויך אל ' + numStr);
                   },
                 );
               },
@@ -2305,20 +2345,39 @@ class _DialerHomePageState extends State<DialerHomePage>
             spacing: 6,
             runSpacing: 6,
             children: [
-              _pill(icon: Icons.content_copy_rounded, label: 'העתק את כל אנשי הקשר', onTap: () async {
-                await Clipboard.setData(ClipboardData(text: _contacts.map((c) => '\({c['name']}:\){c['number']}').join('\n')));
-                _toast('הועתקו \${_contacts.length} אנשי קשר ללוח');
-              }),
-              _pill(icon: Icons.merge_type_rounded, label: 'מיזוג כפילויות', onTap: _mergeDuplicateContacts),
-              _pill(icon: Icons.upload_file_rounded, label: 'ייצוא גיבוי VCF', onTap: () async {
-                final path = await kCall.invokeMethod<String>('exportVcf') ?? '';
-                _toast(path.isNotEmpty ? 'נשמר: \$path' : 'הייצוא נכשל');
-              }),
-              _pill(icon: Icons.download_rounded, label: 'ייבוא גיבוי VCF', onTap: () async {
-                final n = await kCall.invokeMethod<int>('importVcf') ?? 0;
-                await _refreshPhoneData();
-                _toast('יובאו \$n אנשי קשר');
-              }),
+              _pill(
+                icon: Icons.content_copy_rounded,
+                label: 'העתק את כל אנשי הקשר',
+                onTap: () async {
+                  final dump = _contacts
+                      .map((c) => (c['name'] ?? '').toString() + ': ' + (c['number'] ?? '').toString())
+                      .join('\n');
+                  await Clipboard.setData(ClipboardData(text: dump));
+                  _toast('הועתקו ' + _contacts.length.toString() + ' אנשי קשר ללוח');
+                },
+              ),
+              _pill(
+                icon: Icons.merge_type_rounded,
+                label: 'מיזוג כפילויות',
+                onTap: _mergeDuplicateContacts,
+              ),
+              _pill(
+                icon: Icons.upload_file_rounded,
+                label: 'ייצוא גיבוי VCF',
+                onTap: () async {
+                  final path = await kCall.invokeMethod<String>('exportVcf') ?? '';
+                  _toast(path.isNotEmpty ? 'נשמר: ' + path : 'הייצוא נכשל');
+                },
+              ),
+              _pill(
+                icon: Icons.download_rounded,
+                label: 'ייבוא גיבוי VCF',
+                onTap: () async {
+                  final n = await kCall.invokeMethod<int>('importVcf') ?? 0;
+                  await _refreshPhoneData();
+                  _toast('יובאו ' + n.toString() + ' אנשי קשר');
+                },
+              ),
             ],
           ),
         ]),
@@ -2333,7 +2392,11 @@ class _DialerHomePageState extends State<DialerHomePage>
               subtitle: 'בחרו מתי להקריא את שם המתקשר או המספר',
               options: _ttsModeLabels.entries.toList(),
               currentValue: _ttsMode,
-              onSelected: (v) async { _ttsMode = v; await _prefs?.setString('pc_tts_mode', v); await _syncNativeRules(); },
+              onSelected: (v) async {
+                _ttsMode = v;
+                await _prefs?.setString('pc_tts_mode', v);
+                await _syncNativeRules();
+              },
             ),
           ),
           SwitchListTile(
@@ -2348,7 +2411,12 @@ class _DialerHomePageState extends State<DialerHomePage>
           ),
           Align(
             alignment: Alignment.centerRight,
-            child: _pill(icon: Icons.info_outline_rounded, label: 'אודות • פוֹן קוֹל', active: true, onTap: () => setState(() => _inAboutSubpage = true)),
+            child: _pill(
+              icon: Icons.info_outline_rounded,
+              label: 'אודות • פוֹן קוֹל',
+              active: true,
+              onTap: () => setState(() => _inAboutSubpage = true),
+            ),
           ),
         ]),
       ],
