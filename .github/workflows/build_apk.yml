@@ -22,822 +22,721 @@ jobs:
           cache: true
       - uses: gradle/actions/setup-gradle@v4
       - run: flutter create --platforms=android --org com.qin.phonecall .
-      - name: Configure Phone Call 3.3
+      - name: Patch lib/main.dart and Android native code (v3.4)
         run: |
-          python3 - << 'EOF'
-          import math
+          python3 - << 'PYEOF'
           import re
-          import struct
-          import textwrap
-          import zlib
           from pathlib import Path
 
+          dart_path = Path("lib/main.dart")
+          code = dart_path.read_text(encoding="utf-8")
+
+          code = code.replace(
+              "class _GlowFocusState extends State<_GlowFocus> {\n  bool _focused = false;",
+              "class _GlowFocusState extends State<_GlowFocus> {\n  bool _focused = false;\n  static final ValueNotifier<bool> showKeyRing = ValueNotifier<bool>(false);",
+              1,
+          )
+          code = code.replace(
+              "color: _focused ? const Color(0xFF38BDF8) : Colors.transparent,\n            width: _focused ? 2.0 : 0,",
+              "color: (_focused && showKeyRing.value) ? const Color(0xFF38BDF8) : Colors.transparent,\n            width: (_focused && showKeyRing.value) ? 2.0 : 0,",
+              1,
+          )
+          code = code.replace(
+              "onTap: widget.onActivate,",
+              "onTap: () { showKeyRing.value = false; widget.onActivate(); },",
+              1,
+          )
+
+          code = code.replace(
+              "  String _lastDialed = '';",
+              "  String _lastDialed = '';\n  String _focusedLogNum = '';\n  String _focusedLogName = '';\n  bool _inCallPadOpen = false;\n  bool _shakeSilence = false;",
+              1,
+          )
+          code = code.replace(
+              "    _pauseMusicOnCall = p.getBool('pc_pause_music') ?? true;",
+              "    _pauseMusicOnCall = p.getBool('pc_pause_music') ?? true;\n    _shakeSilence = p.getBool('pc_shake_silence') ?? false;",
+              1,
+          )
+
+          code = code.replace(
+              "final title = rawName.isNotEmpty\n                        ? rawName\n                        : ((contact?['name'] ?? '').toString().isNotEmpty\n                            ? (contact!['name'] ?? '').toString()\n                            : (numStr.isEmpty ? 'מספר חסוי' : numStr));",
+              "final cFresh = (contact?['name'] ?? '').toString().trim();\n                    final title = cFresh.isNotEmpty ? cFresh : (rawName.isNotEmpty ? rawName : (numStr.isEmpty ? 'מספר חסוי' : numStr));",
+              1,
+          )
+          code = code.replace(
+              "const Icon(Icons.chevron_left_rounded, size: 19, color: Color(0xFF94A3B8)),",
+              "if (numStr.isNotEmpty) IconButton(icon: const Icon(Icons.call_rounded, size: 19, color: Color(0xFF10B981)), onPressed: () { _focusedLogNum = numStr; _focusedLogName = title; _placeCall(numStr, label: title); }),",
+              1,
+          )
+          code = code.replace(
+              "onActivate: () => _openLogDetailsSheet(item),",
+              "onActivate: () { _focusedLogNum = numStr; _focusedLogName = title; _openLogDetailsSheet(item); },",
+              1,
+          )
+
+          preview_fn = """
+            Future<void> _openContactPreviewSheet(Map<String, dynamic> c) async {
+              final name = (c['name'] ?? '').toString();
+              final numStr = (c['number'] ?? '').toString();
+              final sec = (c['secondaryNumber'] ?? '').toString();
+              final note = (c['note'] ?? '').toString();
+              final norm = normalizePhone(numStr);
+              final grp = _contactGroup[norm] ?? 'ללא תווית';
+              final sim = _simLabels[_contactSim[norm] ?? 'ask'] ?? 'שאל בכל שיחה';
+              await showModalBottomSheet<void>(
+                context: context,
+                backgroundColor: const Color(0xFF0B1222),
+                isScrollControlled: true,
+                builder: (ctx) => Directionality(
+                  textDirection: _lang == 'en' ? TextDirection.ltr : TextDirection.rtl,
+                  child: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(children: [
+                            ContactAvatar(name: name, photoBytes: tryDecodeB64(c['photoB64']), size: 56),
+                            const SizedBox(width: 12),
+                            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Text(name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+                              Text(numStr, style: const TextStyle(fontSize: 13, color: Color(0xFF7DD3FC))),
+                              if (sec.isNotEmpty) Text('נוסף: ' + sec, style: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8))),
+                            ])),
+                          ]),
+                          const SizedBox(height: 8),
+                          Text('תווית: ' + grp + ' • סים: ' + sim, style: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8))),
+                          if (note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text('הערה: ' + note, style: const TextStyle(fontSize: 12, color: Color(0xFFE2E8F0)))),
+                          const SizedBox(height: 12),
+                          Wrap(spacing: 6, runSpacing: 6, children: [
+                            _pill(icon: Icons.call_rounded, label: tr(_lang, 'dial'), active: true, onTap: () { Navigator.pop(ctx); _placeCall(numStr, label: name); }),
+                            _pill(icon: Icons.edit_rounded, label: 'עריכה והתאמה', onTap: () {
+                              Navigator.pop(ctx);
+                              _openContactEditorPage(
+                                contactId: (c['id'] ?? '').toString(),
+                                initialName: name,
+                                initialNumber: numStr,
+                                initialSecondary: sec,
+                                initialNote: note,
+                                initialPhotoB64: (c['photoB64'] ?? '').toString(),
+                              );
+                            }),
+                            _pill(icon: Icons.content_copy_rounded, label: 'העתק מספר', onTap: () async {
+                              await Clipboard.setData(ClipboardData(text: numStr));
+                              if (ctx.mounted) Navigator.pop(ctx);
+                              _toast('המספר הועתק');
+                            }),
+                          ]),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
+          """
+          code = code.replace(
+              "  Future<void> _mergeDuplicateContacts() async {",
+              preview_fn + "\n  Future<void> _mergeDuplicateContacts() async {",
+              1,
+          )
+          code = re.sub(
+              r"onActivate: \(\) => _openContactEditorPage\(\s*contactId: \(c\['id'\] \?\? ''\)\.toString\(\),[\s\S]*?\),",
+              "onActivate: () => _openContactPreviewSheet(c),",
+              code,
+              count=1,
+          )
+
+          code = code.replace(
+              "'speak': (!emergency && _ttsMode == 'incoming_and_dial')\n            ? 'מחייג אל $display'\n            : '',",
+              "'speak': (!emergency && _ttsMode == 'incoming_and_dial')\n            ? 'מחייג ל$display'\n            : '',",
+              1,
+          )
+
+          slide_call_btn = """_SlideToAnswerBar(onAnswer: () => kCall.invokeMethod('callAction', {'action': 'answer'}))"""
+          code = re.sub(
+              r"if \(isRinging\)\s*_GlowFocus\(\s*radius: 28,\s*onActivate: \(\) => kCall\.invokeMethod\('callAction', \{'action': 'answer'\}\),[\s\S]*?\),\s*\),",
+              f"if (isRinging) {slide_call_btn},",
+              code,
+              count=1,
+          )
+
+          shake_tile = """SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('השתקת צלצול בניעור המכשיר', style: TextStyle(fontSize: 13)),
+            value: _shakeSilence,
+            onChanged: (v) async {
+              setState(() => _shakeSilence = v);
+              await _prefs?.setBool('pc_shake_silence', v);
+              await kCall.invokeMethod('setSmartCallPrefs', {
+                'flashOnCall': flashGlobal,
+                'shakeCount': shakeGlobal,
+                'shakeSilence': v,
+              });
+            },
+          ),
+          """
+          code = code.replace(
+              "          _settingSelectRow(\n            icon: Icons.block_rounded,",
+              shake_tile + "          _settingSelectRow(\n            icon: Icons.block_rounded,",
+              1,
+          )
+          code = code.replace(
+              "'shakeCount': count,",
+              "'shakeCount': count,\n                  'shakeSilence': _shakeSilence,",
+              1,
+          )
+          code = code.replace(
+              "'shakeCount': shakeGlobal,",
+              "'shakeCount': shakeGlobal,\n                'shakeSilence': _shakeSilence,",
+              1,
+          )
+
+          new_key_handler = """  KeyEventResult _handleGlobalHardwareKey(FocusNode node, KeyEvent ev) {
+    if (ev is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = ev.logicalKey;
+    final label = ev.character ?? '';
+    if (key == LogicalKeyboardKey.arrowUp ||
+        key == LogicalKeyboardKey.arrowDown ||
+        key == LogicalKeyboardKey.arrowLeft ||
+        key == LogicalKeyboardKey.arrowRight ||
+        key == LogicalKeyboardKey.tab) {
+      _GlowFocusState.showKeyRing.value = true;
+      if (key != LogicalKeyboardKey.tab) {
+        final dir = key == LogicalKeyboardKey.arrowUp
+            ? TraversalDirection.up
+            : key == LogicalKeyboardKey.arrowDown
+                ? TraversalDirection.down
+                : key == LogicalKeyboardKey.arrowLeft
+                    ? TraversalDirection.left
+                    : TraversalDirection.right;
+        FocusScope.of(context).focusInDirection(dir);
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+    final isCall = key == LogicalKeyboardKey.launchPhone || key.keyLabel.toLowerCase() == 'call';
+    final isEnd = key == LogicalKeyboardKey.escape || key == LogicalKeyboardKey.goBack || key.keyLabel.toLowerCase().contains('endcall');
+    final isVol = key == LogicalKeyboardKey.audioVolumeUp || key == LogicalKeyboardKey.audioVolumeDown || key == LogicalKeyboardKey.audioVolumeMute;
+    if (_callState != 'idle') {
+      if (isVol && _callState == 'ringing') {
+        kCall.invokeMethod('callAction', {'action': 'silenceRinger'});
+        return KeyEventResult.handled;
+      }
+      if (isEnd) {
+        kCall.invokeMethod('callAction', {'action': 'hangup'});
+        return KeyEventResult.handled;
+      }
+      if (_callState == 'ringing' && (isCall || key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.select)) {
+        kCall.invokeMethod('callAction', {'action': 'answer'});
+        return KeyEventResult.handled;
+      }
+      if (label.length == 1 && RegExp(r'^[0-9*#]$').hasMatch(label)) {
+        kCall.invokeMethod('callAction', {'action': 'dtmf', 'digit': label});
+        if (!_inCallPadOpen) {
+          _inCallPadOpen = true;
+          _openInCallKeypadSheet().whenComplete(() { _inCallPadOpen = false; });
+        }
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
+    if (isCall) {
+      if (_tab == 0 && _focusedLogNum.isNotEmpty) {
+        _placeCall(_focusedLogNum, label: _focusedLogName);
+      } else {
+        _placeCall(_dial);
+      }
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.backspace && _tab == 1 && _dial.isNotEmpty) {
+      setState(() => _dial = _dial.substring(0, _dial.length - 1));
+      return KeyEventResult.handled;
+    }
+    if (label.length == 1 && RegExp(r'^[0-9*#]$').hasMatch(label)) {
+      setState(() {
+        _tab = 1;
+        _dial += label;
+      });
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }"""
+          code = re.sub(
+              r"  KeyEventResult _handleGlobalHardwareKey\(FocusNode node, KeyEvent ev\) \{[\s\S]*?\n  \}",
+              new_key_handler,
+              code,
+              count=1,
+          )
+
+          slide_widget = """
+          class _SlideToAnswerBar extends StatefulWidget {
+            final VoidCallback onAnswer;
+            const _SlideToAnswerBar({required this.onAnswer});
+            @override
+            State<_SlideToAnswerBar> createState() => _SlideToAnswerBarState();
+          }
+
+          class _SlideToAnswerBarState extends State<_SlideToAnswerBar> {
+            double _drag = 0.0;
+            @override
+            Widget build(BuildContext context) {
+              return Container(
+                width: 196,
+                height: 54,
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: const Color(0x5510B981),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: const Color(0xAA10B981)),
+                ),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    const Text('החלק למענה', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Colors.white)),
+                    Positioned(
+                      right: _drag,
+                      child: GestureDetector(
+                        onHorizontalDragUpdate: (d) => setState(() => _drag = (_drag - d.delta.dx).clamp(0.0, 140.0)),
+                        onHorizontalDragEnd: (_) {
+                          if (_drag >= 110.0) { widget.onAnswer(); } else { setState(() => _drag = 0.0); }
+                        },
+                        child: Container(
+                          width: 46,
+                          height: 46,
+                          decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF10B981)),
+                          child: const Icon(Icons.call_rounded, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+          }
+          """
+          code = code.rstrip() + "\n" + slide_widget + "\n"
+          dart_path.write_text(code, encoding="utf-8")
+
+          gradle_files = list(Path("android/app").glob("build.gradle*"))
+          gradle_txt = gradle_files[0].read_text(encoding="utf-8") if gradle_files else ""
+          ns_m = re.search(r'namespace\s*=?\s*["\']([^"\']+)["\']', gradle_txt)
+          app_pkg = ns_m.group(1) if ns_m else "com.qin.phonecall"
+
           manifest = Path("android/app/src/main/AndroidManifest.xml")
-          txt = manifest.read_text(encoding="utf-8")
-          perm_names = [
+          mtxt = manifest.read_text(encoding="utf-8")
+          for p in [
               "CALL_PHONE", "READ_PHONE_STATE", "READ_PHONE_NUMBERS",
               "ANSWER_PHONE_CALLS", "MANAGE_OWN_CALLS", "READ_CALL_LOG",
               "WRITE_CALL_LOG", "READ_CONTACTS", "WRITE_CONTACTS",
               "MODIFY_AUDIO_SETTINGS", "RECORD_AUDIO", "BLUETOOTH",
               "BLUETOOTH_CONNECT", "POST_NOTIFICATIONS",
               "USE_FULL_SCREEN_INTENT", "WAKE_LOCK", "CAMERA", "VIBRATE",
-          ]
-          perms = "".join(
-              f'<uses-permission android:name="android.permission.{p}"/>\n    '
-              for p in perm_names
-          ) + "<application"
-          txt = txt.replace("<application", perms, 1)
-          txt = re.sub(r'android:label="[^"]*"', 'android:label="Phone Call"', txt, count=1)
-          txt = txt.replace(
-              "<activity",
-              '<activity\n            android:showWhenLocked="true"\n            android:turnScreenOn="true"',
-              1,
-          )
-          dial_intents = (
-              '            <intent-filter>\n'
-              '                <action android:name="android.intent.action.DIAL"/>\n'
-              '                <category android:name="android.intent.category.DEFAULT"/>\n'
-              '            </intent-filter>\n'
-              '            <intent-filter>\n'
-              '                <action android:name="android.intent.action.DIAL"/>\n'
-              '                <category android:name="android.intent.category.DEFAULT"/>\n'
-              '                <data android:scheme="tel"/>\n'
-              '            </intent-filter>\n'
-              '            <intent-filter>\n'
-              '                <action android:name="android.intent.action.VIEW"/>\n'
-              '                <action android:name="android.intent.action.CALL"/>\n'
-              '                <category android:name="android.intent.category.DEFAULT"/>\n'
-              '                <category android:name="android.intent.category.BROWSABLE"/>\n'
-              '                <data android:scheme="tel"/>\n'
-              '            </intent-filter>\n'
-              '        </activity>'
-          )
-          txt = txt.replace("</activity>", dial_intents, 1)
-          services_xml = (
-              '        <service android:name=".PhoneInCallService"\n'
-              '            android:permission="android.permission.BIND_INCALL_SERVICE"\n'
-              '            android:exported="true">\n'
-              '            <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true"/>\n'
-              '            <meta-data android:name="android.telecom.IN_CALL_SERVICE_RINGING" android:value="true"/>\n'
-              '            <intent-filter><action android:name="android.telecom.InCallService"/></intent-filter>\n'
-              '        </service>\n'
-              '        <service android:name=".PhoneCallScreeningService"\n'
-              '            android:permission="android.permission.BIND_SCREENING_SERVICE"\n'
-              '            android:exported="true">\n'
-              '            <intent-filter><action android:name="android.telecom.CallScreeningService"/></intent-filter>\n'
-              '        </service>\n'
-              '        <receiver android:name=".CallNotifActionReceiver" android:exported="false"/>\n'
-              '    </application>'
-          )
-          txt = txt.replace("</application>", services_xml, 1)
-          manifest.write_text(txt, encoding="utf-8")
+          ]:
+              tag = f'<uses-permission android:name="android.permission.{p}"/>'
+              if tag not in mtxt:
+                  mtxt = mtxt.replace("<application", tag + "\n    <application", 1)
+          mtxt = re.sub(r'android:label="[^"]*"', 'android:label="Phone Call"', mtxt, count=1)
+          if "android:showWhenLocked" not in mtxt:
+              mtxt = mtxt.replace("<activity", '<activity android:showWhenLocked="true" android:turnScreenOn="true"', 1)
+          if "PhoneInCallService" not in mtxt:
+              svc = (
+                  f'        <service android:name="{app_pkg}.PhoneInCallService" android:permission="android.permission.BIND_INCALL_SERVICE" android:exported="true">\n'
+                  '            <meta-data android:name="android.telecom.IN_CALL_SERVICE_UI" android:value="true"/>\n'
+                  '            <meta-data android:name="android.telecom.IN_CALL_SERVICE_RINGING" android:value="true"/>\n'
+                  '            <intent-filter><action android:name="android.telecom.InCallService"/></intent-filter>\n'
+                  '        </service>\n'
+                  f'        <service android:name="{app_pkg}.PhoneCallScreeningService" android:permission="android.permission.BIND_SCREENING_SERVICE" android:exported="true">\n'
+                  '            <intent-filter><action android:name="android.telecom.CallScreeningService"/></intent-filter>\n'
+                  '        </service>\n'
+                  f'        <receiver android:name="{app_pkg}.CallNotifActionReceiver" android:exported="false"/>\n'
+                  '    </application>'
+              )
+              mtxt = mtxt.replace("</application>", svc, 1)
+          mtxt = mtxt.replace('android:name=".MainActivity"', f'android:name="{app_pkg}.MainActivity"')
+          manifest.write_text(mtxt, encoding="utf-8")
 
-          gradle_files = list(Path("android/app").glob("build.gradle*"))
-          gradle_txt = gradle_files[0].read_text(encoding="utf-8") if gradle_files else ""
-          ns_m = re.search(r'namespace\s*=?\s*["\']([^"\']+)["\']', gradle_txt)
-          app_pkg = ns_m.group(1) if ns_m else "com.qin.phonecall"
-          for old_kt in Path("android/app/src/main/kotlin").rglob("*.kt"):
-              old_kt.unlink()
           kt_dir = Path("android/app/src/main/kotlin").joinpath(*app_pkg.split("."))
           kt_dir.mkdir(parents=True, exist_ok=True)
-          kt_path = kt_dir / "MainActivity.kt"
-          pkg_line = f"package {app_pkg}"
+          for old in Path("android/app/src/main/kotlin").rglob("*.kt"):
+              old.unlink()
 
-          notif_rx_kt = textwrap.dedent(r"""
-              __PKG__
-              import android.content.BroadcastReceiver
-              import android.content.Context
-              import android.content.Intent
+          (kt_dir / "CallNotifActionReceiver.kt").write_text(
+              f"package {app_pkg}\n"
+              "import android.content.*\n"
+              "class CallNotifActionReceiver : BroadcastReceiver() {\n"
+              "  override fun onReceive(c: Context?, i: Intent?) {\n"
+              "    val a = i?.getStringExtra(\"call_action\") ?: return\n"
+              "    PhoneInCallService.instance?.performAction(a, false, \"\", \"\", \"\", \"\")\n"
+              "  }\n"
+              "}\n",
+              encoding="utf-8",
+          )
 
-              class CallNotifActionReceiver : BroadcastReceiver() {
-                  override fun onReceive(context: Context?, intent: Intent?) {
-                      val act = intent?.getStringExtra("call_action") ?: return
-                      PhoneInCallService.instance?.performAction(act, false, "", "", "", "")
-                  }
-              }
-          """).lstrip().replace("__PKG__", pkg_line)
-          (kt_dir / "CallNotifActionReceiver.kt").write_text(notif_rx_kt, encoding="utf-8")
+          (kt_dir / "PhoneCallScreeningService.kt").write_text(
+              f"package {app_pkg}\n"
+              "import android.content.Context\n"
+              "import android.os.Build\n"
+              "import android.telecom.*\n"
+              "class PhoneCallScreeningService : CallScreeningService() {\n"
+              "  override fun onScreenCall(d: Call.Details) {\n"
+              "    val sp = getSharedPreferences(\"phonecall_native\", Context.MODE_PRIVATE)\n"
+              "    val raw = (d.handle?.schemeSpecificPart ?: \"\").replace(Regex(\"[^0-9+]\"), \"\")\n"
+              "    val n = if (raw.startsWith(\"+972\")) \"0\" + raw.substring(4) else raw\n"
+              "    val rules = sp.getStringSet(\"blocked_rules\", emptySet()) ?: emptySet()\n"
+              "    val blk = (sp.getBoolean(\"block_hidden\", false) && n.isEmpty()) || (n.isNotEmpty() && rules.any { it.isNotEmpty() && (n == it || n.startsWith(it)) })\n"
+              "    val r = CallResponse.Builder()\n"
+              "    if (blk) {\n"
+              "      if (sp.getString(\"block_mode\", \"reject\") == \"silence\") r.setSilenceCall(true)\n"
+              "      else { r.setDisallowCall(true); r.setRejectCall(true); r.setSkipNotification(true) }\n"
+              "    }\n"
+              "    if (Build.VERSION.SDK_INT >= 24) respondToCall(d, r.build())\n"
+              "  }\n"
+              "}\n",
+              encoding="utf-8",
+          )
 
-          screen_kt = textwrap.dedent(r"""
-              __PKG__
-              import android.content.Context
-              import android.os.Build
-              import android.telecom.Call
-              import android.telecom.CallScreeningService
+          (kt_dir / "PhoneInCallService.kt").write_text(
+              f"package {app_pkg}\n"
+              "import android.app.*\n"
+              "import android.bluetooth.BluetoothDevice\n"
+              "import android.content.*\n"
+              "import android.graphics.*\n"
+              "import android.hardware.*\n"
+              "import android.hardware.camera2.*\n"
+              "import android.media.*\n"
+              "import android.net.Uri\n"
+              "import android.os.*\n"
+              "import android.provider.ContactsContract\n"
+              "import android.telecom.*\n"
+              "import java.io.File\n"
+              "import kotlin.math.sqrt\n"
+              "class PhoneInCallService : InCallService(), SensorEventListener {\n"
+              "  companion object {\n"
+              "    @Volatile var instance: PhoneInCallService? = null\n"
+              "    @Volatile var currentCall: Call? = null\n"
+              "    @Volatile var waitingCall: Call? = null\n"
+              "    @Volatile var startedAt = 0L\n"
+              "  }\n"
+              "  private val h = Handler(Looper.getMainLooper())\n"
+              "  private var rt: Ringtone? = null\n"
+              "  private var vib: Vibrator? = null\n"
+              "  private var rec: MediaRecorder? = null\n"
+              "  private var sm: SensorManager? = null\n"
+              "  private var prox: PowerManager.WakeLock? = null\n"
+              "  private var shakeTarget = 0\n"
+              "  private var shakeSilence = false\n"
+              "  private var shakeHits = 0\n"
+              "  private var lastShake = 0L\n"
+              "  private var flashRunFlag = false\n"
+              "  private var flashOn = false\n"
+              "  private var silenced = false\n"
+              "  private var torchId: String? = null\n"
+              "  private val flashLoop = object : Runnable {\n"
+              "    override fun run() { if (!flashRunFlag) return; torch(!flashOn); h.postDelayed(this, 320L) }\n"
+              "  }\n"
+              "  private val cb = object : Call.Callback() {\n"
+              "    override fun onStateChanged(c: Call, s: Int) {\n"
+              "      if (s == Call.STATE_ACTIVE) { stopAlerts(); setProx(true); if (startedAt == 0L) startedAt = System.currentTimeMillis() }\n"
+              "      else if (s == Call.STATE_DIALING || s == Call.STATE_CONNECTING) setProx(true)\n"
+              "      notifyUi(c, s)\n"
+              "    }\n"
+              "  }\n"
+              "  override fun onCreate() { super.onCreate(); instance = this }\n"
+              "  override fun onDestroy() { stopAlerts(); setProx(false); stopRec(); instance = null; super.onDestroy() }\n"
+              "  private fun norm(s: String): String {\n"
+              "    var x = s.replace(Regex(\"[^0-9+*#]\"), \"\").trim()\n"
+              "    if (x.startsWith(\"+972\")) x = \"0\" + x.substring(4)\n"
+              "    else if (x.startsWith(\"972\") && x.length >= 11) x = \"0\" + x.substring(3)\n"
+              "    return x\n"
+              "  }\n"
+              "  fun resolveName(num: String): String {\n"
+              "    if (num.isBlank()) return \"\"\n"
+              "    return try {\n"
+              "      var out = \"\"\n"
+              "      contentResolver.query(Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(num)), arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) out = it.getString(0) ?: \"\" }\n"
+              "      out\n"
+              "    } catch (_: Exception) { \"\" }\n"
+              "  }\n"
+              "  private fun setProx(on: Boolean) {\n"
+              "    try {\n"
+              "      if (on) {\n"
+              "        if (prox == null) prox = (getSystemService(Context.POWER_SERVICE) as PowerManager).newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, \"pc:prox\")\n"
+              "        if (prox?.isHeld == false) prox?.acquire(3600000L)\n"
+              "      } else if (prox?.isHeld == true) prox?.release()\n"
+              "    } catch (_: Exception) {}\n"
+              "  }\n"
+              "  private fun torch(on: Boolean) {\n"
+              "    try {\n"
+              "      val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager\n"
+              "      val id = torchId ?: cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }?.also { torchId = it } ?: return\n"
+              "      cm.setTorchMode(id, on); flashOn = on\n"
+              "    } catch (_: Exception) {}\n"
+              "  }\n"
+              "  fun silenceRinger() {\n"
+              "    silenced = true\n"
+              "    try { rt?.stop() } catch (_: Exception) {}\n"
+              "    try { vib?.cancel() } catch (_: Exception) {}\n"
+              "  }\n"
+              "  private fun startAlerts(num: String) {\n"
+              "    silenced = false\n"
+              "    val sp = getSharedPreferences(\"phonecall_native\", Context.MODE_PRIVATE)\n"
+              "    val n = norm(num)\n"
+              "    val uri = (sp.getString(\"ring_\" + n, \"\") ?: \"\").let { if (it.isNotEmpty()) Uri.parse(it) else RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE) }\n"
+              "    try {\n"
+              "      rt?.stop()\n"
+              "      val r = RingtoneManager.getRingtone(applicationContext, uri)\n"
+              "      if (Build.VERSION.SDK_INT >= 28) { r?.isLooping = true; r?.volume = 0.18f }\n"
+              "      r?.play(); rt = r\n"
+              "      h.postDelayed({ if (!silenced && Build.VERSION.SDK_INT >= 28) try { rt?.volume = 1.0f } catch (_: Exception) {} }, 3200L)\n"
+              "    } catch (_: Exception) {}\n"
+              "    try {\n"
+              "      @Suppress(\"DEPRECATION\") val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator\n"
+              "      val p = longArrayOf(0, 700, 600)\n"
+              "      if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(p, 0)) else { @Suppress(\"DEPRECATION\") v.vibrate(p, 0) }\n"
+              "      vib = v\n"
+              "    } catch (_: Exception) {}\n"
+              "    if (sp.getBoolean(\"flash_\" + n, false) || sp.getBoolean(\"flash_global\", false)) { flashRunFlag = true; h.post(flashLoop) }\n"
+              "    shakeSilence = sp.getBoolean(\"shake_silence\", false)\n"
+              "    val tgt = sp.getInt(\"shake_\" + n, 0).let { if (it > 0) it else sp.getInt(\"shake_global\", 0) }\n"
+              "    if (tgt >= 2 || shakeSilence) {\n"
+              "      shakeTarget = if (tgt >= 2) tgt else 2; shakeHits = 0; lastShake = 0L\n"
+              "      val m = getSystemService(Context.SENSOR_SERVICE) as SensorManager\n"
+              "      m.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { m.registerListener(this, it, SensorManager.SENSOR_DELAY_UI); sm = m }\n"
+              "    }\n"
+              "  }\n"
+              "  private fun stopAlerts() {\n"
+              "    try { rt?.stop() } catch (_: Exception) {}; rt = null\n"
+              "    try { vib?.cancel() } catch (_: Exception) {}; vib = null\n"
+              "    flashRunFlag = false; h.removeCallbacks(flashLoop); if (flashOn) torch(false)\n"
+              "    try { sm?.unregisterListener(this) } catch (_: Exception) {}; sm = null; shakeTarget = 0; shakeHits = 0\n"
+              "  }\n"
+              "  override fun onSensorChanged(e: SensorEvent?) {\n"
+              "    if (e == null || (shakeTarget < 2 && !shakeSilence)) return\n"
+              "    val g = sqrt((e.values[0]*e.values[0] + e.values[1]*e.values[1] + e.values[2]*e.values[2]).toDouble()) / SensorManager.GRAVITY_EARTH\n"
+              "    if (g > 2.25) {\n"
+              "      val now = System.currentTimeMillis()\n"
+              "      if (now - lastShake > 350L) {\n"
+              "        if (now - lastShake > 2500L) shakeHits = 0\n"
+              "        lastShake = now; shakeHits++\n"
+              "        if (shakeSilence && shakeHits >= 2) { silenceRinger(); return }\n"
+              "        if (shakeTarget >= 2 && shakeHits >= shakeTarget) { shakeTarget = 0; performAction(\"answer\", false, \"\", \"\", \"\", \"\") }\n"
+              "      }\n"
+              "    }\n"
+              "  }\n"
+              "  override fun onAccuracyChanged(s: Sensor?, a: Int) {}\n"
+              "  override fun onCallAdded(c: Call) {\n"
+              "    super.onCallAdded(c)\n"
+              "    if (currentCall != null && currentCall != c) waitingCall = c else { currentCall = c; startedAt = 0L }\n"
+              "    c.registerCallback(cb)\n"
+              "    val st = if (Build.VERSION.SDK_INT >= 31) c.details.state else c.state\n"
+              "    val num = c.details?.handle?.schemeSpecificPart ?: \"\"\n"
+              "    val who = resolveName(num).ifBlank { num.ifBlank { \"מספר חסוי\" } }\n"
+              "    if (st == Call.STATE_RINGING) {\n"
+              "      startAlerts(num)\n"
+              "      val bt = callAudioState?.route == CallAudioState.ROUTE_BLUETOOTH || (Build.VERSION.SDK_INT >= 28 && (callAudioState?.supportedBluetoothDevices?.isNotEmpty() == true))\n"
+              "      MainActivity.onIncomingAnnounce(applicationContext, who, bt)\n"
+              "    } else if (st == Call.STATE_DIALING || st == Call.STATE_CONNECTING || st == Call.STATE_ACTIVE) setProx(true)\n"
+              "    notifyUi(c, st)\n"
+              "    try { startActivity(Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP }) } catch (_: Exception) {}\n"
+              "  }\n"
+              "  override fun onCallRemoved(c: Call) {\n"
+              "    super.onCallRemoved(c); c.unregisterCallback(cb)\n"
+              "    if (waitingCall == c) waitingCall = null\n"
+              "    if (currentCall == c) { stopAlerts(); stopRec(); currentCall = waitingCall; waitingCall = null; startedAt = 0L }\n"
+              "    if (currentCall == null) { setProx(false); MainActivity.emitLive(\"idle\", \"\", \"\", false, \"earpiece\", emptyList(), \"\", false, false, 0L) }\n"
+              "    else notifyUi(currentCall!!, if (Build.VERSION.SDK_INT >= 31) currentCall!!.details.state else currentCall!!.state)\n"
+              "  }\n"
+              "  private fun notifyUi(c: Call, s: Int) {\n"
+              "    val num = c.details?.handle?.schemeSpecificPart ?: \"\"\n"
+              "    val lbl = when (s) { Call.STATE_RINGING -> \"ringing\"; Call.STATE_DIALING, Call.STATE_CONNECTING -> \"dialing\"; Call.STATE_HOLDING -> \"holding\"; Call.STATE_ACTIVE -> \"active\"; else -> \"idle\" }\n"
+              "    val au = callAudioState\n"
+              "    val route = when (au?.route) { CallAudioState.ROUTE_SPEAKER -> \"speaker\"; CallAudioState.ROUTE_BLUETOOTH -> \"bluetooth\"; else -> \"earpiece\" }\n"
+              "    MainActivity.emitLive(lbl, num, resolveName(num), au?.isMuted == true, route, emptyList(), \"\", waitingCall != null, c.children.isNotEmpty(), startedAt)\n"
+              "  }\n"
+              "  private fun startRec(label: String): Boolean = try {\n"
+              "    stopRec()\n"
+              "    val d = File(getExternalFilesDir(null) ?: filesDir, \"PhoneCallRecordings\").apply { mkdirs() }\n"
+              "    val mr = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else { @Suppress(\"DEPRECATION\") MediaRecorder() }\n"
+              "    mr.setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION); mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4); mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)\n"
+              "    mr.setOutputFile(File(d, \"call_\" + System.currentTimeMillis() + \".m4a\").absolutePath); mr.prepare(); mr.start(); rec = mr; true\n"
+              "  } catch (_: Exception) { stopRec(); false }\n"
+              "  private fun stopRec() { try { rec?.stop() } catch (_: Exception) {}; try { rec?.release() } catch (_: Exception) {}; rec = null }\n"
+              "  fun performAction(a: String, v: Boolean, d: String, r: String, dev: String, lbl: String): Boolean {\n"
+              "    val c = currentCall ?: return false\n"
+              "    return try {\n"
+              "      when (a) {\n"
+              "        \"answer\" -> { stopAlerts(); c.answer(VideoProfile.STATE_AUDIO_ONLY); true }\n"
+              "        \"hangup\" -> { stopAlerts(); stopRec(); setProx(false); c.disconnect(); true }\n"
+              "        \"silenceRinger\" -> { silenceRinger(); true }\n"
+              "        \"hold\" -> { if (v) c.hold() else c.unhold(); true }\n"
+              "        \"mute\" -> { setMuted(v); true }\n"
+              "        \"audioRoute\" -> { setAudioRoute(when (r) { \"speaker\" -> CallAudioState.ROUTE_SPEAKER; \"bluetooth\" -> CallAudioState.ROUTE_BLUETOOTH; else -> CallAudioState.ROUTE_EARPIECE }); true }\n"
+              "        \"dtmf\" -> { if (d.isNotEmpty()) { c.playDtmfTone(d[0]); c.stopDtmfTone() }; true }\n"
+              "        \"swap\" -> { waitingCall?.let { w -> c.hold(); w.unhold(); currentCall = w; waitingCall = c }; true }\n"
+              "        \"merge\" -> { waitingCall?.let { c.conference(it) }; true }\n"
+              "        \"record\" -> if (v) startRec(lbl) else { stopRec(); true }\n"
+              "        else -> false\n"
+              "      }\n"
+              "    } catch (_: Exception) { false }\n"
+              "  }\n"
+              "}\n",
+              encoding="utf-8",
+          )
 
-              class PhoneCallScreeningService : CallScreeningService() {
-                  override fun onScreenCall(callDetails: Call.Details) {
-                      val sp = getSharedPreferences("phonecall_native", Context.MODE_PRIVATE)
-                      val raw = callDetails.handle?.schemeSpecificPart ?: ""
-                      val digits = raw.replace(Regex("[^0-9+]"), "")
-                      val norm = if (digits.startsWith("+972")) "0" + digits.substring(4) else digits
-                      val blockHidden = sp.getBoolean("block_hidden", false)
-                      val blockMode = sp.getString("block_mode", "reject") ?: "reject"
-                      val rules = sp.getStringSet("blocked_rules", emptySet()) ?: emptySet()
-                      val block = (blockHidden && norm.isEmpty()) || (norm.isNotEmpty() && rules.any { it.isNotEmpty() && (norm == it || norm.startsWith(it)) })
-                      val resp = CallResponse.Builder()
-                      if (block) {
-                          if (blockMode == "silence") resp.setSilenceCall(true)
-                          else { resp.setDisallowCall(true); resp.setRejectCall(true); resp.setSkipNotification(true) }
-                      }
-                      if (Build.VERSION.SDK_INT >= 24) respondToCall(callDetails, resp.build())
-                  }
-              }
-          """).lstrip().replace("__PKG__", pkg_line)
-          (kt_dir / "PhoneCallScreeningService.kt").write_text(screen_kt, encoding="utf-8")
-
-          incall_kt = textwrap.dedent(r"""
-              __PKG__
-              import android.app.*
-              import android.bluetooth.BluetoothDevice
-              import android.content.*
-              import android.graphics.*
-              import android.hardware.*
-              import android.hardware.camera2.*
-              import android.media.*
-              import android.net.Uri
-              import android.os.*
-              import android.provider.ContactsContract
-              import android.telecom.*
-              import java.io.File
-              import kotlin.math.sqrt
-
-              class PhoneInCallService : InCallService(), SensorEventListener {
-                  companion object {
-                      const val RING_CH = "phonecall_ring_v33"
-                      const val ACTIVE_CH = "phonecall_active_v33"
-                      const val MISSED_CH = "phonecall_missed_v33"
-                      const val CALL_NID = 3301
-                      const val MISSED_BASE = 3400
-                      @Volatile var instance: PhoneInCallService? = null
-                      @Volatile var currentCall: Call? = null
-                      @Volatile var waitingCall: Call? = null
-                      @Volatile var activeStartedAtMs: Long = 0L
-                  }
-                  private val h = Handler(Looper.getMainLooper())
-                  private var recorder: MediaRecorder? = null
-                  private var ringtone: Ringtone? = null
-                  private var vibrator: Vibrator? = null
-                  private var sm: SensorManager? = null
-                  private var shakeTarget = 0
-                  private var shakeHits = 0
-                  private var lastShakeAt = 0L
-                  private var flashRunning = false
-                  private var flashOn = false
-                  private var torchId: String? = null
-                  private var wasRinging = false
-                  private var wasAnswered = false
-                  private var lastTitle = ""
-                  private var lastPhoto: Bitmap? = null
-
-                  private val flashRun = object : Runnable {
-                      override fun run() {
-                          if (!flashRunning) return
-                          setTorch(!flashOn)
-                          h.postDelayed(this, 320L)
-                      }
-                  }
-                  private val cb = object : Call.Callback() {
-                      override fun onStateChanged(call: Call, state: Int) {
-                          if (state == Call.STATE_ACTIVE) {
-                              wasAnswered = true
-                              stopAlerts()
-                              if (activeStartedAtMs == 0L) activeStartedAtMs = System.currentTimeMillis()
-                          }
-                          notifyUi(call, state)
-                      }
-                  }
-
-                  override fun onCreate() {
-                      super.onCreate()
-                      instance = this
-                      if (Build.VERSION.SDK_INT >= 26) {
-                          val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                          nm.createNotificationChannel(NotificationChannel(RING_CH, "שיחה נכנסת Phone Call", NotificationManager.IMPORTANCE_HIGH).apply { lockscreenVisibility = Notification.VISIBILITY_PUBLIC; setSound(null, null) })
-                          nm.createNotificationChannel(NotificationChannel(ACTIVE_CH, "שיחה פעילה Phone Call", NotificationManager.IMPORTANCE_LOW).apply { lockscreenVisibility = Notification.VISIBILITY_PUBLIC; setSound(null, null) })
-                          nm.createNotificationChannel(NotificationChannel(MISSED_CH, "שיחות שלא נענו Phone Call", NotificationManager.IMPORTANCE_DEFAULT).apply { lockscreenVisibility = Notification.VISIBILITY_PUBLIC })
-                      }
-                  }
-
-                  override fun onDestroy() { stopAlerts(); stopRec(); cancelNotif(); instance = null; super.onDestroy() }
-
-                  private fun norm(raw: String): String {
-                      var s = raw.replace(Regex("[^0-9+*#]"), "").trim()
-                      if (s.startsWith("+972")) s = "0" + s.substring(4)
-                      else if (s.startsWith("972") && s.length >= 11) s = "0" + s.substring(3)
-                      return s
-                  }
-
-                  private fun contactMeta(number: String): Pair<String, Bitmap?> {
-                      if (number.isBlank()) return Pair("", null)
-                      return try {
-                          var cid = -1L; var name = ""
-                          contentResolver.query(Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number)), arrayOf(ContactsContract.PhoneLookup._ID, ContactsContract.PhoneLookup.DISPLAY_NAME), null, null, null)?.use { c ->
-                              if (c.moveToFirst()) { cid = c.getLong(0); name = c.getString(1) ?: "" }
-                          }
-                          val bmp = if (cid > 0L) ContactsContract.Contacts.openContactPhotoInputStream(contentResolver, ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, cid), false)?.use { BitmapFactory.decodeStream(it) } else null
-                          Pair(name, bmp)
-                      } catch (_: Exception) { Pair("", null) }
-                  }
-
-                  private fun setTorch(on: Boolean) {
-                      try {
-                          val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
-                          val id = torchId ?: cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }?.also { torchId = it } ?: return
-                          cm.setTorchMode(id, on); flashOn = on
-                      } catch (_: Exception) {}
-                  }
-
-                  private fun startAlerts(number: String) {
-                      val sp = getSharedPreferences("phonecall_native", Context.MODE_PRIVATE)
-                      val n = norm(number)
-                      val custom = sp.getString("ring_$n", "") ?: ""
-                      try {
-                          ringtone?.stop()
-                          val uri = if (custom.isNotEmpty()) Uri.parse(custom) else RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE)
-                          val rt = RingtoneManager.getRingtone(applicationContext, uri)
-                          if (Build.VERSION.SDK_INT >= 21) rt?.audioAttributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-                          if (Build.VERSION.SDK_INT >= 28) rt?.isLooping = true
-                          rt?.play(); ringtone = rt
-                      } catch (_: Exception) {}
-                      try {
-                          @Suppress("DEPRECATION") val vib = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-                          val pat = longArrayOf(0, 700, 600)
-                          if (Build.VERSION.SDK_INT >= 26) vib.vibrate(VibrationEffect.createWaveform(pat, 0))
-                          else { @Suppress("DEPRECATION") vib.vibrate(pat, 0) }
-                          vibrator = vib
-                      } catch (_: Exception) {}
-                      if (sp.getBoolean("flash_$n", false) || sp.getBoolean("flash_global", false)) {
-                          flashRunning = true; h.removeCallbacks(flashRun); h.post(flashRun)
-                      }
-                      val target = sp.getInt("shake_$n", 0).let { if (it > 0) it else sp.getInt("shake_global", 0) }
-                      if (target >= 2) {
-                          shakeTarget = target; shakeHits = 0; lastShakeAt = 0L
-                          try {
-                              val m = getSystemService(Context.SENSOR_SERVICE) as SensorManager
-                              m.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let { m.registerListener(this, it, SensorManager.SENSOR_DELAY_UI); sm = m }
-                          } catch (_: Exception) {}
-                      }
-                  }
-
-                  private fun stopAlerts() {
-                      try { ringtone?.stop() } catch (_: Exception) {}; ringtone = null
-                      try { vibrator?.cancel() } catch (_: Exception) {}; vibrator = null
-                      flashRunning = false; h.removeCallbacks(flashRun)
-                      if (flashOn) setTorch(false)
-                      try { sm?.unregisterListener(this) } catch (_: Exception) {}; sm = null
-                      shakeTarget = 0; shakeHits = 0
-                  }
-
-                  override fun onSensorChanged(ev: SensorEvent?) {
-                      if (ev == null || shakeTarget < 2) return
-                      val g = sqrt((ev.values[0] * ev.values[0] + ev.values[1] * ev.values[1] + ev.values[2] * ev.values[2]).toDouble()) / SensorManager.GRAVITY_EARTH
-                      if (g > 2.25) {
-                          val now = System.currentTimeMillis()
-                          if (now - lastShakeAt > 350L) {
-                              if (now - lastShakeAt > 2500L) shakeHits = 0
-                              lastShakeAt = now; shakeHits++
-                              if (shakeHits >= shakeTarget) { shakeTarget = 0; performAction("answer", false, "", "", "", "") }
-                          }
-                      }
-                  }
-                  override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-
-                  private fun showNotif(title: String, sub: String, ringing: Boolean, photo: Bitmap?) {
-                      try {
-                          val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                          val piF = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
-                          val openPi = PendingIntent.getActivity(this, 10, Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT }, piF)
-                          val hangPi = PendingIntent.getBroadcast(this, 11, Intent(this, CallNotifActionReceiver::class.java).apply { putExtra("call_action", "hangup") }, piF)
-                          val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, if (ringing) RING_CH else ACTIVE_CH) else { @Suppress("DEPRECATION") Notification.Builder(this) }
-                          b.setSmallIcon(android.R.drawable.sym_action_call).setContentTitle(title).setContentText(sub).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_CALL).setContentIntent(openPi)
-                          if (photo != null) b.setLargeIcon(photo)
-                          if (ringing) {
-                              b.setFullScreenIntent(openPi, true)
-                              val ansPi = PendingIntent.getBroadcast(this, 12, Intent(this, CallNotifActionReceiver::class.java).apply { putExtra("call_action", "answer") }, piF)
-                              @Suppress("DEPRECATION") b.addAction(android.R.drawable.sym_action_call, "ענה", ansPi)
-                          }
-                          @Suppress("DEPRECATION") b.addAction(android.R.drawable.ic_menu_close_clear_cancel, "נתק", hangPi)
-                          nm.notify(CALL_NID, b.build())
-                      } catch (_: Exception) {}
-                  }
-
-                  private fun showMissed(title: String, photo: Bitmap?) {
-                      try {
-                          val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                          val piF = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 23) PendingIntent.FLAG_IMMUTABLE else 0)
-                          val openPi = PendingIntent.getActivity(this, 20, Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT }, piF)
-                          val b = if (Build.VERSION.SDK_INT >= 26) Notification.Builder(this, MISSED_CH) else { @Suppress("DEPRECATION") Notification.Builder(this) }
-                          b.setSmallIcon(android.R.drawable.sym_call_missed).setContentTitle("שיחה שלא נענתה").setContentText(title).setAutoCancel(true).setContentIntent(openPi)
-                          if (photo != null) b.setLargeIcon(photo)
-                          nm.notify(MISSED_BASE + (System.currentTimeMillis() % 90).toInt(), b.build())
-                      } catch (_: Exception) {}
-                  }
-
-                  private fun cancelNotif() { try { (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(CALL_NID) } catch (_: Exception) {} }
-
-                  override fun onCallAudioStateChanged(audioState: CallAudioState?) {
-                      super.onCallAudioStateChanged(audioState)
-                      val c = currentCall ?: return
-                      notifyUi(c, if (Build.VERSION.SDK_INT >= 31) c.details.state else c.state)
-                  }
-
-                  override fun onCallAdded(call: Call) {
-                      super.onCallAdded(call)
-                      if (currentCall != null && currentCall != call) waitingCall = call else { currentCall = call; activeStartedAtMs = 0L; wasRinging = false; wasAnswered = false }
-                      call.registerCallback(cb)
-                      val st = if (Build.VERSION.SDK_INT >= 31) call.details.state else call.state
-                      val num = call.details?.handle?.schemeSpecificPart ?: ""
-                      if (st == Call.STATE_ACTIVE) { wasAnswered = true; activeStartedAtMs = System.currentTimeMillis() }
-                      if (st == Call.STATE_RINGING) {
-                          wasRinging = true
-                          try {
-                              val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-                              @Suppress("DEPRECATION") pm.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP or PowerManager.ON_AFTER_RELEASE, "phonecall:wake").acquire(4500L)
-                          } catch (_: Exception) {}
-                          startAlerts(num)
-                          val bt = callAudioState?.route == CallAudioState.ROUTE_BLUETOOTH || (Build.VERSION.SDK_INT >= 28 && (callAudioState?.supportedBluetoothDevices?.isNotEmpty() == true))
-                          MainActivity.onCallLifecycleStarted(applicationContext, call, true, bt)
-                      } else if (st == Call.STATE_DIALING || st == Call.STATE_CONNECTING) {
-                          MainActivity.onCallLifecycleStarted(applicationContext, call, false, false)
-                      }
-                      notifyUi(call, st)
-                      try { startActivity(Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT }) } catch (_: Exception) {}
-                  }
-
-                  override fun onCallRemoved(call: Call) {
-                      super.onCallRemoved(call)
-                      call.unregisterCallback(cb)
-                      if (waitingCall == call) waitingCall = null
-                      if (currentCall == call) {
-                          stopAlerts(); stopRec()
-                          if (wasRinging && !wasAnswered && lastTitle.isNotEmpty()) showMissed(lastTitle, lastPhoto)
-                          currentCall = waitingCall; waitingCall = null; activeStartedAtMs = 0L; wasRinging = false; wasAnswered = false
-                      }
-                      if (currentCall == null) {
-                          cancelNotif(); MainActivity.onCallLifecycleEnded(applicationContext)
-                          MainActivity.emitLiveCallState("idle", "", "", false, "earpiece", emptyList(), "", false, false, 0L)
-                      } else {
-                          val rem = currentCall!!
-                          notifyUi(rem, if (Build.VERSION.SDK_INT >= 31) rem.details.state else rem.state)
-                      }
-                  }
-
-                  private fun notifyUi(call: Call, state: Int) {
-                      val num = call.details?.handle?.schemeSpecificPart ?: ""
-                      val (rName, bmp) = contactMeta(num)
-                      val cName = rName.ifBlank { call.details?.callerDisplayName ?: "" }
-                      val lbl = when (state) { Call.STATE_RINGING -> "ringing"; Call.STATE_DIALING, Call.STATE_CONNECTING -> "dialing"; Call.STATE_HOLDING -> "holding"; Call.STATE_ACTIVE -> "active"; else -> "idle" }
-                      val audio = callAudioState
-                      val route = when (audio?.route) { CallAudioState.ROUTE_SPEAKER -> "speaker"; CallAudioState.ROUTE_BLUETOOTH -> "bluetooth"; else -> "earpiece" }
-                      val btList = if (Build.VERSION.SDK_INT >= 28 && audio != null) try { audio.supportedBluetoothDevices.mapNotNull { try { it.name?.takeIf { n -> n.isNotBlank() } ?: it.address } catch (_: SecurityException) { "בלוטוס" } } } catch (_: Exception) { emptyList() } else emptyList()
-                      val btAct = if (Build.VERSION.SDK_INT >= 28 && audio != null) try { audio.activeBluetoothDevice?.name?.takeIf { it.isNotBlank() } ?: btList.firstOrNull() ?: "" } catch (_: SecurityException) { btList.firstOrNull() ?: "" } else ""
-                      val isConf = call.details?.hasProperty(Call.Details.PROPERTY_CONFERENCE) == true || call.children.isNotEmpty()
-                      if (lbl != "idle") {
-                          val t = if (isConf) "שיחת ועידה" else cName.ifBlank { num.ifBlank { "מספר חסוי" } }
-                          lastTitle = t; lastPhoto = bmp
-                          showNotif(t, if (lbl == "ringing") "שיחה נכנסת..." else "שיחה פעילה", lbl == "ringing", bmp)
-                      } else cancelNotif()
-                      MainActivity.emitLiveCallState(lbl, num, cName, audio?.isMuted == true, route, btList, btAct, waitingCall != null, isConf, activeStartedAtMs)
-                  }
-
-                  private fun startRec(label: String): Boolean = try {
-                      stopRec()
-                      val dir = File(getExternalFilesDir(null) ?: filesDir, "PhoneCallRecordings").apply { mkdirs() }
-                      val safe = label.replace(Regex("[^0-9A-Za-zא-ת_-]"), "_").take(28).ifEmpty { "call" }
-                      val mr = if (Build.VERSION.SDK_INT >= 31) MediaRecorder(this) else { @Suppress("DEPRECATION") MediaRecorder() }
-                      mr.setAudioSource(MediaRecorder.AudioSource.VOICE_COMMUNICATION)
-                      mr.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                      mr.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-                      mr.setOutputFile(File(dir, "${safe}_${System.currentTimeMillis()}.m4a").absolutePath)
-                      mr.prepare(); mr.start(); recorder = mr; true
-                  } catch (_: Exception) { stopRec(); false }
-
-                  private fun stopRec() { try { recorder?.stop() } catch (_: Exception) {}; try { recorder?.release() } catch (_: Exception) {}; recorder = null }
-
-                  fun performAction(action: String, value: Boolean, digit: String, route: String, device: String, label: String): Boolean {
-                      val call = currentCall ?: return false
-                      return try {
-                          when (action) {
-                              "answer" -> { stopAlerts(); call.answer(VideoProfile.STATE_AUDIO_ONLY); true }
-                              "hangup" -> { stopAlerts(); stopRec(); cancelNotif(); call.disconnect(); true }
-                              "hold" -> { if (value) call.hold() else call.unhold(); true }
-                              "mute" -> { setMuted(value); true }
-                              "audioRoute" -> {
-                                  when (route) {
-                                      "speaker" -> setAudioRoute(CallAudioState.ROUTE_SPEAKER)
-                                      "bluetooth" -> {
-                                          val dev: BluetoothDevice? = if (Build.VERSION.SDK_INT >= 28 && device.isNotEmpty()) callAudioState?.supportedBluetoothDevices?.firstOrNull { try { it.name == device || it.address == device } catch (_: SecurityException) { false } } else null
-                                          if (Build.VERSION.SDK_INT >= 28 && dev != null) requestBluetoothAudio(dev) else setAudioRoute(CallAudioState.ROUTE_BLUETOOTH)
-                                      }
-                                      else -> setAudioRoute(CallAudioState.ROUTE_EARPIECE)
-                                  }
-                                  true
-                              }
-                              "dtmf" -> { if (digit.isNotEmpty()) { call.playDtmfTone(digit[0]); call.stopDtmfTone() }; true }
-                              "swap" -> { val w = waitingCall; if (w != null) { call.hold(); w.unhold(); currentCall = w; waitingCall = call; notifyUi(w, if (Build.VERSION.SDK_INT >= 31) w.details.state else w.state) }; true }
-                              "merge" -> { waitingCall?.let { call.conference(it) }; true }
-                              "record" -> if (value) startRec(label) else { stopRec(); true }
-                              else -> false
-                          }
-                      } catch (_: Exception) { false }
-                  }
-              }
-          """).lstrip().replace("__PKG__", pkg_line)
-          (kt_dir / "PhoneInCallService.kt").write_text(incall_kt, encoding="utf-8")
-
-          main_kt = textwrap.dedent(r"""
-              __PKG__
-              import android.Manifest
-              import android.app.Activity
-              import android.app.role.RoleManager
-              import android.content.*
-              import android.content.pm.PackageManager
-              import android.graphics.*
-              import android.media.RingtoneManager
-              import android.net.Uri
-              import android.os.*
-              import android.provider.*
-              import android.speech.tts.TextToSpeech
-              import android.telecom.*
-              import android.util.Base64
-              import android.view.WindowManager
-              import androidx.core.app.ActivityCompat
-              import androidx.core.content.ContextCompat
-              import io.flutter.embedding.android.FlutterActivity
-              import io.flutter.embedding.engine.FlutterEngine
-              import io.flutter.plugin.common.MethodChannel
-              import org.json.JSONObject
-              import java.io.*
-              import java.util.Locale
-
-              class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {
-                  companion object {
-                      const val CHANNEL = "com.qin.phonecall/telephony"
-                      const val ACT_STATE = "com.qin.phonecall.STATE_CHANGED"
-                      const val ACT_REQ = "com.qin.phonecall.REQUEST_STATE"
-                      const val ACT_CMD = "com.qin.phonecall.COMMAND"
-                      const val ACT_PLAYER = "com.qin.aiplayer.COMMAND"
-                      @Volatile var activeChannel: MethodChannel? = null
-                      @Volatile var activeInstance: MainActivity? = null
-                      @Volatile var lastLivePayload: Map<String, Any>? = null
-                      @Volatile var lastStateJson = ""
-                      @Volatile var externalEnabled = true
-                      @Volatile var didPausePlayer = false
-                      private val thumbCache = HashMap<Long, String>()
-
-                      fun normNum(raw: String): String {
-                          var s = raw.replace(Regex("[^0-9+*#]"), "").trim()
-                          if (s.startsWith("+972")) s = "0" + s.substring(4)
-                          else if (s.startsWith("972") && s.length >= 11) s = "0" + s.substring(3)
-                          return s
-                      }
-
-                      fun emitLiveCallState(state: String, number: String, name: String, muted: Boolean, audioRoute: String, btDevices: List<String>, activeBtName: String, hasWaiting: Boolean, isConference: Boolean, startedAtMs: Long) {
-                          val act = activeInstance
-                          val photoB64 = if (act != null && number.isNotEmpty() && state != "idle") act.lookupPhoto(number, 640) else ""
-                          val payload = mapOf<String, Any>("state" to state, "number" to number, "name" to name, "photoB64" to photoB64, "muted" to muted, "audioRoute" to audioRoute, "btDevices" to btDevices, "activeBtName" to activeBtName, "hasWaiting" to hasWaiting, "isConference" to isConference, "startedAtMs" to startedAtMs)
-                          lastLivePayload = if (state == "idle") null else payload
-                          act?.runOnUiThread { try { activeChannel?.invokeMethod("onCallStateChanged", payload) } catch (_: Exception) {} }
-                      }
-
-                      fun onCallLifecycleStarted(ctx: Context, call: Call, isIncoming: Boolean, headset: Boolean) {
-                          val sp = ctx.getSharedPreferences("phonecall_native", Context.MODE_PRIVATE)
-                          if (sp.getBoolean("pause_music", true)) {
-                              val np = File("/sdcard/Android/data/com.qin.aiplayer/files/now_playing.json")
-                              if (try { np.exists() && JSONObject(np.readText(Charsets.UTF_8)).optBoolean("playing", false) } catch (_: Exception) { false }) {
-                                  didPausePlayer = true
-                                  try { ctx.sendBroadcast(Intent(ACT_PLAYER).apply { putExtra("cmd", "pause") }) } catch (_: Exception) {}
-                              }
-                          }
-                          val mode = sp.getString("tts_mode", "incoming") ?: "incoming"
-                          if (mode == "incoming_and_dial" || (mode == "incoming" && isIncoming) || (mode == "headset_only" && isIncoming && headset)) {
-                              val num = call.details?.handle?.schemeSpecificPart ?: ""
-                              val disp = call.details?.callerDisplayName ?: ""
-                              activeInstance?.speakHebrew("שיחה מ ${if (disp.isNotBlank()) disp else if (num.isNotBlank()) num else "מספר חסוי"}")
-                          }
-                      }
-
-                      fun onCallLifecycleEnded(ctx: Context) {
-                          if (didPausePlayer) { didPausePlayer = false; try { ctx.sendBroadcast(Intent(ACT_PLAYER).apply { putExtra("cmd", "play") }) } catch (_: Exception) {} }
-                      }
-                  }
-
-                  private var tts: TextToSpeech? = null
-                  private var ttsReady = false
-                  private var rxReg = false
-                  private var photoCb: MethodChannel.Result? = null
-                  private var ringCb: MethodChannel.Result? = null
-
-                  override fun onCreate(savedInstanceState: Bundle?) {
-                      super.onCreate(savedInstanceState)
-                      if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
-                      else { @Suppress("DEPRECATION") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON) }
-                  }
-
-                  private val rx = object : BroadcastReceiver() {
-                      override fun onReceive(context: Context?, intent: Intent?) {
-                          if (intent?.action == ACT_REQ && lastStateJson.isNotEmpty()) broadcastState()
-                          else if (intent?.action == ACT_CMD && externalEnabled) {
-                              val cmd = intent.getStringExtra("cmd") ?: intent.getStringExtra("query") ?: ""
-                              if (cmd.isNotEmpty()) runOnUiThread { try { activeChannel?.invokeMethod("onRemoteCommand", cmd) } catch (_: Exception) {} }
-                          }
-                      }
-                  }
-
-                  override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-                      super.configureFlutterEngine(flutterEngine)
-                      activeInstance = this
-                      if (Build.VERSION.SDK_INT >= 26) window.decorView.defaultFocusHighlightEnabled = false
-                      tts = try { TextToSpeech(this, this) } catch (_: Exception) { null }
-                      val perms = mutableListOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG, Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS, Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
-                      if (Build.VERSION.SDK_INT >= 31) perms.add(Manifest.permission.BLUETOOTH_CONNECT)
-                      if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
-                      val miss = perms.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }
-                      if (miss.isNotEmpty()) ActivityCompat.requestPermissions(this, miss.toTypedArray(), 8201)
-                      try {
-                          val f = IntentFilter().apply { addAction(ACT_REQ); addAction(ACT_CMD) }
-                          if (Build.VERSION.SDK_INT >= 33) registerReceiver(rx, f, Context.RECEIVER_EXPORTED) else registerReceiver(rx, f)
-                          rxReg = true
-                      } catch (_: Exception) {}
-                      val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
-                      activeChannel = ch
-                      ch.setMethodCallHandler { call, result ->
-                          when (call.method) {
-                              "getLiveCallSnapshot" -> result.success(lastLivePayload)
-                              "setSmartCallPrefs" -> {
-                                  getSharedPreferences("phonecall_native", Context.MODE_PRIVATE).edit().putBoolean("flash_global", call.argument<Boolean>("flashOnCall") ?: false).putInt("shake_global", call.argument<Int>("shakeCount") ?: 0).apply()
-                                  result.success(true)
-                              }
-                              "syncDialerConfig" -> {
-                                  externalEnabled = call.argument<Boolean>("externalLink") ?: true
-                                  getSharedPreferences("phonecall_native", Context.MODE_PRIVATE).edit()
-                                      .putStringSet("blocked_rules", (call.argument<List<String>>("blockedRules") ?: emptyList()).toSet())
-                                      .putBoolean("block_hidden", call.argument<Boolean>("blockHidden") ?: false)
-                                      .putString("block_mode", call.argument<String>("blockMode") ?: "reject")
-                                      .putString("tts_mode", call.argument<String>("ttsMode") ?: "incoming")
-                                      .putBoolean("pause_music", call.argument<Boolean>("pauseMusic") ?: true).apply()
-                                  result.success(isDefDialer())
-                              }
-                              "requestDefaultDialer" -> {
-                                  try {
-                                      if (Build.VERSION.SDK_INT >= 29) {
-                                          val rm = getSystemService(Context.ROLE_SERVICE) as RoleManager
-                                          if (rm.isRoleAvailable(RoleManager.ROLE_DIALER) && !rm.isRoleHeld(RoleManager.ROLE_DIALER)) startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_DIALER), 8202)
-                                      } else startActivity(Intent(TelecomManager.ACTION_CHANGE_DEFAULT_DIALER).putExtra(TelecomManager.EXTRA_CHANGE_DEFAULT_DIALER_PACKAGE_NAME, packageName))
-                                  } catch (_: Exception) {}
-                                  result.success(true)
-                              }
-                              "loadPhoneData" -> Thread {
-                                  val p = mapOf("contacts" to queryContacts(), "logs" to queryLogs(), "isDefaultDialer" to isDefDialer())
-                                  runOnUiThread { try { result.success(p) } catch (_: Exception) {} }
-                              }.start()
-                              "pickContactPhoto" -> {
-                                  photoCb = result
-                                  try { startActivityForResult(Intent(Intent.ACTION_PICK).apply { type = "image/*" }, 8209) } catch (_: Exception) { photoCb = null; result.success("") }
-                              }
-                              "pickContactRingtone" -> {
-                                  ringCb = result
-                                  try { startActivityForResult(Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply { putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_RINGTONE); putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true) }, 8210) } catch (_: Exception) { ringCb = null; result.success("") }
-                              }
-                              "upsertContact" -> {
-                                  val num = call.argument<String>("number") ?: ""
-                                  val n = normNum(num)
-                                  if (n.isNotEmpty()) getSharedPreferences("phonecall_native", Context.MODE_PRIVATE).edit().putString("ring_$n", call.argument<String>("ringtoneUri") ?: "").putBoolean("flash_$n", call.argument<Boolean>("flashOnCall") ?: false).putInt("shake_$n", call.argument<Int>("shakeCount") ?: 0).apply()
-                                  thumbCache.clear()
-                                  result.success(upsertContact(call.argument<String>("id") ?: "", call.argument<String>("name") ?: "", num, call.argument<String>("secondaryNumber") ?: "", call.argument<String>("note") ?: "", call.argument<String>("photoB64") ?: ""))
-                              }
-                              "deleteContact" -> { thumbCache.clear(); result.success(delContact(call.argument<String>("id") ?: "")) }
-                              "exportVcf" -> result.success(exportVcf())
-                              "importVcf" -> result.success(importVcf())
-                              "placeCall" -> {
-                                  val spk = call.argument<String>("speak") ?: ""
-                                  if (spk.isNotEmpty()) speakHebrew(spk)
-                                  result.success(placeCall(call.argument<String>("number") ?: "", call.argument<String>("simPref") ?: "ask", call.argument<Boolean>("emergency") ?: false))
-                              }
-                              "callAction" -> result.success(PhoneInCallService.instance?.performAction(call.argument<String>("action") ?: "", call.argument<Boolean>("value") ?: false, call.argument<String>("digit") ?: "", call.argument<String>("route") ?: "", call.argument<String>("device") ?: "", call.argument<String>("label") ?: "") ?: false)
-                              "speakText" -> { val t = call.argument<String>("text") ?: ""; if (t.isNotEmpty()) speakHebrew(t); result.success(true) }
-                              "exportState" -> {
-                                  val obj = JSONObject().apply {
-                                      put("app", "phone_call"); put("callState", call.argument<String>("callState") ?: "idle")
-                                      put("callerName", call.argument<String>("callerName") ?: ""); put("callerNumber", call.argument<String>("callerNumber") ?: "")
-                                      put("missedCount", call.argument<Int>("missedCount") ?: 0); put("lastDialed", call.argument<String>("lastDialed") ?: "")
-                                      put("lastDialedName", call.argument<String>("lastDialedName") ?: ""); put("simPref", call.argument<String>("simPref") ?: "ask")
-                                      put("remoteLinked", call.argument<Boolean>("remoteLinked") ?: true); put("updatedAt", System.currentTimeMillis())
-                                  }
-                                  lastStateJson = obj.toString()
-                                  try { File(getExternalFilesDir(null) ?: filesDir, "call_state.json").writeText(lastStateJson, Charsets.UTF_8) } catch (_: Exception) {}
-                                  broadcastState(); result.success(true)
-                              }
-                              "openUrl" -> { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.argument<String>("url") ?: ""))); result.success(true) } catch (_: Exception) { result.success(false) } }
-                              else -> result.notImplemented()
-                          }
-                      }
-                  }
-
-                  private fun downscaleJpeg(bytes: ByteArray, maxDim: Int, q: Int): String = try {
-                      val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                      BitmapFactory.decodeByteArray(bytes, 0, bytes.size, b)
-                      var s = 1
-                      while (b.outWidth / s > maxDim * 2 || b.outHeight / s > maxDim * 2) s *= 2
-                      val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = s }) ?: return ""
-                      val sc = minOf(maxDim.toFloat() / raw.width.coerceAtLeast(1), maxDim.toFloat() / raw.height.coerceAtLeast(1), 1f)
-                      val w = (raw.width * sc).toInt().coerceAtLeast(1); val h = (raw.height * sc).toInt().coerceAtLeast(1)
-                      val scaled = if (w != raw.width || h != raw.height) Bitmap.createScaledBitmap(raw, w, h, true) else raw
-                      val out = ByteArrayOutputStream(); scaled.compress(Bitmap.CompressFormat.JPEG, q, out)
-                      if (scaled !== raw) scaled.recycle(); raw.recycle()
-                      Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-                  } catch (_: Exception) { "" }
-
-                  override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-                      super.onActivityResult(requestCode, resultCode, data)
-                      if (requestCode == 8209) {
-                          val cb = photoCb; photoCb = null
-                          val enc = if (resultCode == Activity.RESULT_OK && data?.data != null) try { contentResolver.openInputStream(data.data!!)?.use { it.readBytes() }?.let { if (it.isNotEmpty()) downscaleJpeg(it, 640, 82) else "" } ?: "" } catch (_: Exception) { "" } else ""
-                          cb?.success(enc)
-                      } else if (requestCode == 8210) {
-                          val cb = ringCb; ringCb = null
-                          val uri: Uri? = if (Build.VERSION.SDK_INT >= 33) data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java) else { @Suppress("DEPRECATION") data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI) }
-                          cb?.success(if (resultCode == Activity.RESULT_OK && uri != null) uri.toString() else "")
-                      }
-                  }
-
-                  override fun onInit(status: Int) { if (status == TextToSpeech.SUCCESS) try { tts?.language = Locale("he", "IL"); ttsReady = true } catch (_: Exception) {} }
-                  fun speakHebrew(text: String) { if (ttsReady) try { tts?.speak(text.replace(".", ","), TextToSpeech.QUEUE_FLUSH, null, "pc_${System.currentTimeMillis()}") } catch (_: Exception) {} }
-                  private fun isDefDialer(): Boolean = try { (getSystemService(Context.TELECOM_SERVICE) as TelecomManager).defaultDialerPackage == packageName } catch (_: Exception) { false }
-
-                  private fun placeCall(number: String, simPref: String, emergency: Boolean): Boolean = try {
-                      val uri = Uri.fromParts("tel", number, null)
-                      val tm = getSystemService(Context.TELECOM_SERVICE) as TelecomManager
-                      if (emergency) { startActivity(Intent(Intent.ACTION_CALL, uri).apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK }); true }
-                      else {
-                          val ex = Bundle()
-                          if (Build.VERSION.SDK_INT >= 23 && (simPref == "sim1" || simPref == "sim2")) {
-                              val acc = tm.callCapablePhoneAccounts
-                              val i = if (simPref == "sim1") 0 else 1
-                              if (i < acc.size) ex.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, acc[i])
-                          }
-                          tm.placeCall(uri, ex); true
-                      }
-                  } catch (_: Exception) { try { startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))); true } catch (_: Exception) { false } }
-
-                  fun lookupPhoto(number: String, maxDim: Int = 640): String {
-                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return ""
-                      return try {
-                          var cid = -1L
-                          contentResolver.query(Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number)), arrayOf(ContactsContract.PhoneLookup._ID), null, null, null)?.use { if (it.moveToFirst()) cid = it.getLong(0) }
-                          if (cid <= 0L) "" else readPhoto(cid, maxDim, maxDim > 200)
-                      } catch (_: Exception) { "" }
-                  }
-
-                  private fun readPhoto(cid: Long, maxDim: Int, hi: Boolean): String {
-                      if (!hi) thumbCache[cid]?.let { return it }
-                      val enc = try {
-                          val bytes = ContactsContract.Contacts.openContactPhotoInputStream(contentResolver, ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, cid), hi)?.use { it.readBytes() } ?: return ""
-                          if (bytes.isNotEmpty()) downscaleJpeg(bytes, maxDim, if (hi) 84 else 70) else ""
-                      } catch (_: Exception) { "" }
-                      if (!hi && thumbCache.size < 120) thumbCache[cid] = enc
-                      return enc
-                  }
-
-                  private fun queryContacts(): List<Map<String, String>> {
-                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
-                      val byId = LinkedHashMap<Long, MutableMap<String, String>>()
-                      try {
-                          contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.CONTACT_ID, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER, ContactsContract.CommonDataKinds.Phone.PHOTO_URI), null, null, "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC")?.use { c ->
-                              while (c.moveToNext()) {
-                                  val cid = c.getLong(0); val num = c.getString(2) ?: ""
-                                  if (num.isBlank()) continue
-                                  val ex = byId[cid]
-                                  if (ex == null) byId[cid] = mutableMapOf("id" to cid.toString(), "name" to (c.getString(1) ?: ""), "number" to num, "secondaryNumber" to "", "note" to "", "photoB64" to if (!c.getString(3).isNullOrEmpty()) readPhoto(cid, 140, false) else "")
-                                  else if (ex["secondaryNumber"].isNullOrEmpty() && ex["number"] != num) ex["secondaryNumber"] = num
-                              }
-                          }
-                      } catch (_: Exception) {}
-                      return byId.values.toList()
-                  }
-
-                  private fun queryLogs(): List<Map<String, Any>> {
-                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) != PackageManager.PERMISSION_GRANTED) return emptyList()
-                      val out = mutableListOf<Map<String, Any>>()
-                      try {
-                          contentResolver.query(CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE, CallLog.Calls.DURATION, CallLog.Calls.DATE), null, null, "${CallLog.Calls.DATE} DESC")?.use { c ->
-                              var n = 0
-                              while (c.moveToNext() && n < 150) {
-                                  n++
-                                  val t = when (c.getInt(2)) { CallLog.Calls.MISSED_TYPE -> "missed"; CallLog.Calls.INCOMING_TYPE -> "incoming"; else -> "outgoing" }
-                                  out.add(mapOf("number" to (c.getString(0) ?: ""), "name" to (c.getString(1) ?: ""), "type" to t, "duration" to c.getLong(3).toInt(), "date" to c.getLong(4)))
-                              }
-                          }
-                      } catch (_: Exception) {}
-                      return out
-                  }
-
-                  private fun upsertContact(id: String, name: String, number: String, sec: String, note: String, photoB64: String): Boolean {
-                      if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_CONTACTS) != PackageManager.PERMISSION_GRANTED) return false
-                      return try {
-                          if (id.isNotEmpty()) delContact(id)
-                          val ops = ArrayList<ContentProviderOperation>()
-                          ops.add(ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI).withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, null).withValue(ContactsContract.RawContacts.ACCOUNT_NAME, null).build())
-                          ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI).withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0).withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE).withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, name).build())
-                          ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI).withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0).withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE).withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, number).withValue(ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE).build())
-                          if (sec.isNotEmpty()) ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI).withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0).withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE).withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, sec).withValue(ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_HOME).build())
-                          if (note.isNotEmpty()) ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI).withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0).withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE).withValue(ContactsContract.CommonDataKinds.Note.NOTE, note).build())
-                          if (photoB64.isNotEmpty()) ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI).withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0).withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Photo.CONTENT_ITEM_TYPE).withValue(ContactsContract.CommonDataKinds.Photo.PHOTO, Base64.decode(photoB64, Base64.DEFAULT)).build())
-                          contentResolver.applyBatch(ContactsContract.AUTHORITY, ops); true
-                      } catch (_: Exception) { false }
-                  }
-
-                  private fun delContact(id: String): Boolean = try { contentResolver.delete(ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, id.toLong()), null, null) > 0 } catch (_: Exception) { false }
-
-                  private fun exportVcf(): String = try {
-                      val sb = StringBuilder()
-                      for (c in queryContacts()) { sb.appendLine("BEGIN:VCARD"); sb.appendLine("VERSION:3.0"); sb.appendLine("FN:${c["name"]}"); sb.appendLine("TEL;TYPE=CELL:${c["number"]}"); sb.appendLine("END:VCARD") }
-                      val f = File(getExternalFilesDir(null) ?: filesDir, "phonekol_contacts.vcf")
-                      f.writeText(sb.toString(), Charsets.UTF_8); f.absolutePath
-                  } catch (_: Exception) { "" }
-
-                  private fun importVcf(): Int = try {
-                      val f = File(getExternalFilesDir(null) ?: filesDir, "phonekol_contacts.vcf")
-                      if (!f.exists()) 0 else {
-                          var n = ""; var t = ""; var cnt = 0
-                          for (l in f.readLines(Charsets.UTF_8)) when {
-                              l.startsWith("FN:") -> n = l.substring(3).trim()
-                              l.startsWith("TEL") && l.contains(":") -> t = l.substringAfter(":").trim()
-                              l.startsWith("END:VCARD") -> { if (n.isNotEmpty() && t.isNotEmpty() && upsertContact("", n, t, "", "", "")) cnt++; n = ""; t = "" }
-                          }
-                          cnt
-                      }
-                  } catch (_: Exception) { 0 }
-
-                  private fun broadcastState() {
-                      try {
-                          val o = JSONObject(lastStateJson)
-                          sendBroadcast(Intent(ACT_STATE).apply {
-                              putExtra("stateJson", lastStateJson); putExtra("callState", o.optString("callState"))
-                              putExtra("callerName", o.optString("callerName")); putExtra("callerNumber", o.optString("callerNumber"))
-                              putExtra("missedCount", o.optInt("missedCount")); putExtra("lastDialed", o.optString("lastDialed"))
-                              putExtra("lastDialedName", o.optString("lastDialedName")); putExtra("remoteLinked", o.optBoolean("remoteLinked"))
-                              putExtra("updatedAt", o.optLong("updatedAt"))
-                          })
-                      } catch (_: Exception) {}
-                  }
-
-                  override fun onDestroy() {
-                      if (rxReg) try { unregisterReceiver(rx) } catch (_: Exception) {}
-                      try { tts?.shutdown() } catch (_: Exception) {}
-                      if (activeInstance == this) activeInstance = null
-                      super.onDestroy()
-                  }
-              }
-          """).lstrip().replace("__PKG__", pkg_line)
-          kt_path.write_text(main_kt, encoding="utf-8")
-          print("APP PKG:", app_pkg, "KT FILES:", sorted(p.name for p in kt_dir.glob("*.kt")))
-
-          def render_icon(size: int) -> bytes:
-              def chunk(ctype: bytes, data: bytes) -> bytes:
-                  crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
-                  return struct.pack("!I", len(data)) + ctype + data + struct.pack("!I", crc)
-
-              def dseg(px: float, py: float, ax: float, ay: float, bx: float, by: float) -> float:
-                  vx, vy = bx - ax, by - ay
-                  t = max(0.0, min(1.0, ((px - ax) * vx + (py - ay) * vy) / max(1e-6, vx * vx + vy * vy)))
-                  return math.hypot(px - (ax + t * vx), py - (ay + t * vy))
-
-              cx = cy = size / 2.0
-              s = size / 64.0
-              pts = [(-8.5, -10.5), (-11.0, -5.0), (-7.5, 3.0), (-3.0, 7.5), (5.0, 11.0), (10.5, 8.5)]
-              rows = bytearray()
-              for y in range(size):
-                  rows.append(0)
-                  for x in range(size):
-                      dx, dy = (x + 0.5) - cx, (y + 0.5) - cy
-                      d = math.hypot(dx, dy)
-                      r, g, b, a = 4, 7, 13, 255
-                      if d <= 29.0 * s:
-                          t = y / max(1, size - 1)
-                          r, g, b = int(15 * (1 - t) + 5 * t), int(28 * (1 - t) + 9 * t), int(52 * (1 - t) + 18 * t)
-                      if abs(d - 24.5 * s) <= 2.1 * s:
-                          t = (dx + 24.5 * s) / (49.0 * s)
-                          r, g, b = int(56 * (1 - t) + 129 * t), int(189 * (1 - t) + 140 * t), int(248 * (1 - t) + 248 * t)
-                      ux, uy = dx / s, dy / s
-                      md = min(dseg(ux, uy, pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]) for i in range(5))
-                      if md <= 2.7 or dseg(ux, uy, -8.5, -10.5, -4.2, -7.2) <= 2.9 or dseg(ux, uy, 10.5, 8.5, 7.2, 4.2) <= 2.9:
-                          t = max(0.0, min(1.0, (dy + 12.0 * s) / max(1.0, 24.0 * s)))
-                          r, g, b = int(129 * (1 - t) + 56 * t), int(140 * (1 - t) + 189 * t), int(248 * (1 - t) + 248 * t)
-                      rows.extend((r, g, b, a))
-              png_sig = bytes([137, 80, 78, 71, 13, 10, 26, 10])
-              ihdr = struct.pack("!IIBBBBB", size, size, 8, 6, 0, 0, 0)
-              return png_sig + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(rows), 6)) + chunk(b"IEND", b"")
-
-          res_root = Path("android/app/src/main/res")
-          for folder, px in [("mipmap-mdpi", 48), ("mipmap-hdpi", 72), ("mipmap-xhdpi", 96), ("mipmap-xxhdpi", 144), ("mipmap-xxxhdpi", 192)]:
-              out_dir = res_root / folder
-              out_dir.mkdir(parents=True, exist_ok=True)
-              icon = render_icon(px)
-              (out_dir / "ic_launcher.png").write_bytes(icon)
-              (out_dir / "ic_launcher_round.png").write_bytes(icon)
-          EOF
+          (kt_dir / "MainActivity.kt").write_text(
+              f"package {app_pkg}\n"
+              "import android.Manifest\n"
+              "import android.app.Activity\n"
+              "import android.app.role.RoleManager\n"
+              "import android.content.*\n"
+              "import android.content.pm.PackageManager\n"
+              "import android.graphics.*\n"
+              "import android.media.RingtoneManager\n"
+              "import android.net.Uri\n"
+              "import android.os.*\n"
+              "import android.provider.*\n"
+              "import android.speech.tts.TextToSpeech\n"
+              "import android.telecom.*\n"
+              "import android.util.Base64\n"
+              "import android.view.*\n"
+              "import androidx.core.app.ActivityCompat\n"
+              "import androidx.core.content.ContextCompat\n"
+              "import io.flutter.embedding.android.FlutterActivity\n"
+              "import io.flutter.embedding.engine.FlutterEngine\n"
+              "import io.flutter.plugin.common.MethodChannel\n"
+              "import org.json.JSONObject\n"
+              "import java.io.*\n"
+              "import java.util.Locale\n"
+              "class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {\n"
+              "  companion object {\n"
+              "    @Volatile var ch: MethodChannel? = null\n"
+              "    @Volatile var inst: MainActivity? = null\n"
+              "    @Volatile var live: Map<String, Any>? = null\n"
+              "    fun emitLive(s: String, num: String, nm: String, muted: Boolean, route: String, bt: List<String>, btAct: String, wait: Boolean, conf: Boolean, stMs: Long) {\n"
+              "      val p = mapOf<String, Any>(\"state\" to s, \"number\" to num, \"name\" to nm, \"photoB64\" to \"\", \"muted\" to muted, \"audioRoute\" to route, \"btDevices\" to bt, \"activeBtName\" to btAct, \"hasWaiting\" to wait, \"isConference\" to conf, \"startedAtMs\" to stMs)\n"
+              "      live = if (s == \"idle\") null else p\n"
+              "      inst?.runOnUiThread { try { ch?.invokeMethod(\"onCallStateChanged\", p) } catch (_: Exception) {} }\n"
+              "    }\n"
+              "    fun onIncomingAnnounce(ctx: Context, who: String, bt: Boolean) {\n"
+              "      val m = ctx.getSharedPreferences(\"phonecall_native\", Context.MODE_PRIVATE).getString(\"tts_mode\", \"incoming\") ?: \"incoming\"\n"
+              "      if (m == \"incoming\" || m == \"incoming_and_dial\" || (m == \"headset_only\" && bt)) inst?.say(\"שיחה נכנסת מאת \" + who)\n"
+              "    }\n"
+              "  }\n"
+              "  private var tts: TextToSpeech? = null\n"
+              "  private var ttsOk = false\n"
+              "  private var photoCb: MethodChannel.Result? = null\n"
+              "  private var ringCb: MethodChannel.Result? = null\n"
+              "  override fun onCreate(b: Bundle?) {\n"
+              "    super.onCreate(b)\n"
+              "    if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }\n"
+              "    else { @Suppress(\"DEPRECATION\") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON) }\n"
+              "  }\n"
+              "  override fun dispatchKeyEvent(ev: KeyEvent): Boolean {\n"
+              "    if (ev.action == KeyEvent.ACTION_DOWN) {\n"
+              "      val svc = PhoneInCallService.instance\n"
+              "      if (svc != null && PhoneInCallService.currentCall != null) {\n"
+              "        when (ev.keyCode) {\n"
+              "          KeyEvent.KEYCODE_ENDCALL -> { svc.performAction(\"hangup\", false, \"\", \"\", \"\", \"\"); return true }\n"
+              "          KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE -> { svc.silenceRinger(); return true }\n"
+              "          KeyEvent.KEYCODE_CALL -> { svc.performAction(\"answer\", false, \"\", \"\", \"\", \"\"); return true }\n"
+              "        }\n"
+              "      }\n"
+              "    }\n"
+              "    return super.dispatchKeyEvent(ev)\n"
+              "  }\n"
+              "  override fun onInit(st: Int) { if (st == TextToSpeech.SUCCESS) try { tts?.language = Locale(\"he\", \"IL\"); ttsOk = true } catch (_: Exception) {} }\n"
+              "  fun say(t: String) { if (ttsOk) try { tts?.speak(t.replace(\".\", \",\"), TextToSpeech.QUEUE_FLUSH, null, \"pc_\" + System.currentTimeMillis()) } catch (_: Exception) {} }\n"
+              "  private fun norm(s: String): String { var x = s.replace(Regex(\"[^0-9+*#]\"), \"\").trim(); if (x.startsWith(\"+972\")) x = \"0\" + x.substring(4); return x }\n"
+              "  override fun configureFlutterEngine(fe: FlutterEngine) {\n"
+              "    super.configureFlutterEngine(fe); inst = this\n"
+              "    if (Build.VERSION.SDK_INT >= 26) window.decorView.defaultFocusHighlightEnabled = false\n"
+              "    tts = try { TextToSpeech(this, this) } catch (_: Exception) { null }\n"
+              "    val req = arrayOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG, Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS, Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)\n"
+              "    val miss = req.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }\n"
+              "    if (miss.isNotEmpty()) ActivityCompat.requestPermissions(this, miss.toTypedArray(), 8201)\n"
+              "    val mc = MethodChannel(fe.dartExecutor.binaryMessenger, \"com.qin.phonecall/telephony\")\n"
+              "    ch = mc\n"
+              "    mc.setMethodCallHandler { call, res ->\n"
+              "      when (call.method) {\n"
+              "        \"getLiveCallSnapshot\" -> res.success(live)\n"
+              "        \"setSmartCallPrefs\" -> {\n"
+              "          getSharedPreferences(\"phonecall_native\", Context.MODE_PRIVATE).edit()\n"
+              "            .putBoolean(\"flash_global\", call.argument<Boolean>(\"flashOnCall\") ?: false)\n"
+              "            .putInt(\"shake_global\", call.argument<Int>(\"shakeCount\") ?: 0)\n"
+              "            .putBoolean(\"shake_silence\", call.argument<Boolean>(\"shakeSilence\") ?: false).apply()\n"
+              "          res.success(true)\n"
+              "        }\n"
+              "        \"syncDialerConfig\" -> {\n"
+              "          getSharedPreferences(\"phonecall_native\", Context.MODE_PRIVATE).edit()\n"
+              "            .putStringSet(\"blocked_rules\", (call.argument<List<String>>(\"blockedRules\") ?: emptyList()).toSet())\n"
+              "            .putBoolean(\"block_hidden\", call.argument<Boolean>(\"blockHidden\") ?: false)\n"
+              "            .putString(\"block_mode\", call.argument<String>(\"blockMode\") ?: \"reject\")\n"
+              "            .putString(\"tts_mode\", call.argument<String>(\"ttsMode\") ?: \"incoming\")\n"
+              "            .putBoolean(\"pause_music\", call.argument<Boolean>(\"pauseMusic\") ?: true).apply()\n"
+              "          res.success(try { (getSystemService(Context.TELECOM_SERVICE) as TelecomManager).defaultDialerPackage == packageName } catch (_: Exception) { false })\n"
+              "        }\n"
+              "        \"requestDefaultDialer\" -> {\n"
+              "          try { if (Build.VERSION.SDK_INT >= 29) { val rm = getSystemService(Context.ROLE_SERVICE) as RoleManager; if (rm.isRoleAvailable(RoleManager.ROLE_DIALER) && !rm.isRoleHeld(RoleManager.ROLE_DIALER)) startActivityForResult(rm.createRequestRoleIntent(RoleManager.ROLE_DIALER), 8202) } } catch (_: Exception) {}\n"
+              "          res.success(true)\n"
+              "        }\n"
+              "        \"loadPhoneData\" -> Thread {\n"
+              "          val contacts = mutableListOf<Map<String, String>>()\n"
+              "          if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {\n"
+              "            try { contentResolver.query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, arrayOf(ContactsContract.CommonDataKinds.Phone.CONTACT_ID, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER), null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + \" ASC\")?.use { c -> while (c.moveToNext()) contacts.add(mapOf(\"id\" to c.getLong(0).toString(), \"name\" to (c.getString(1) ?: \"\"), \"number\" to (c.getString(2) ?: \"\"), \"secondaryNumber\" to \"\", \"note\" to \"\", \"photoB64\" to \"\")) } } catch (_: Exception) {}\n"
+              "          }\n"
+              "          val logs = mutableListOf<Map<String, Any>>()\n"
+              "          if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CALL_LOG) == PackageManager.PERMISSION_GRANTED) {\n"
+              "            try { contentResolver.query(CallLog.Calls.CONTENT_URI, arrayOf(CallLog.Calls.NUMBER, CallLog.Calls.CACHED_NAME, CallLog.Calls.TYPE, CallLog.Calls.DURATION, CallLog.Calls.DATE), null, null, CallLog.Calls.DATE + \" DESC\")?.use { c -> var n = 0; while (c.moveToNext() && n < 150) { n++; logs.add(mapOf(\"number\" to (c.getString(0) ?: \"\"), \"name\" to (c.getString(1) ?: \"\"), \"type\" to when (c.getInt(2)) { CallLog.Calls.MISSED_TYPE -> \"missed\"; CallLog.Calls.INCOMING_TYPE -> \"incoming\"; else -> \"outgoing\" }, \"duration\" to c.getLong(3).toInt(), \"date\" to c.getLong(4))) } } } catch (_: Exception) {}\n"
+              "          }\n"
+              "          val def = try { (getSystemService(Context.TELECOM_SERVICE) as TelecomManager).defaultDialerPackage == packageName } catch (_: Exception) { false }\n"
+              "          runOnUiThread { res.success(mapOf(\"contacts\" to contacts, \"logs\" to logs, \"isDefaultDialer\" to def)) }\n"
+              "        }.start()\n"
+              "        \"pickContactPhoto\" -> { photoCb = res; try { startActivityForResult(Intent(Intent.ACTION_PICK).apply { type = \"image/*\" }, 8209) } catch (_: Exception) { photoCb = null; res.success(\"\") } }\n"
+              "        \"pickContactRingtone\" -> { ringCb = res; try { startActivityForResult(Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply { putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_RINGTONE) }, 8210) } catch (_: Exception) { ringCb = null; res.success(\"\") } }\n"
+              "        \"upsertContact\" -> {\n"
+              "          val num = call.argument<String>(\"number\") ?: \"\"\n"
+              "          val n = norm(num)\n"
+              "          if (n.isNotEmpty()) getSharedPreferences(\"phonecall_native\", Context.MODE_PRIVATE).edit().putString(\"ring_\" + n, call.argument<String>(\"ringtoneUri\") ?: \"\").putBoolean(\"flash_\" + n, call.argument<Boolean>(\"flashOnCall\") ?: false).putInt(\"shake_\" + n, call.argument<Int>(\"shakeCount\") ?: 0).apply()\n"
+              "          val id = call.argument<String>(\"id\") ?: \"\"\n"
+              "          if (id.isNotEmpty()) try { contentResolver.delete(ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, id.toLong()), null, null) } catch (_: Exception) {}\n"
+              "          val ops = ArrayList<ContentProviderOperation>()\n"
+              "          ops.add(ContentProviderOperation.newInsert(ContactsContract.RawContacts.CONTENT_URI).withValue(ContactsContract.RawContacts.ACCOUNT_TYPE, null).withValue(ContactsContract.RawContacts.ACCOUNT_NAME, null).build())\n"
+              "          ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI).withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0).withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.StructuredName.CONTENT_ITEM_TYPE).withValue(ContactsContract.CommonDataKinds.StructuredName.DISPLAY_NAME, call.argument<String>(\"name\") ?: \"\").build())\n"
+              "          ops.add(ContentProviderOperation.newInsert(ContactsContract.Data.CONTENT_URI).withValueBackReference(ContactsContract.Data.RAW_CONTACT_ID, 0).withValue(ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE).withValue(ContactsContract.CommonDataKinds.Phone.NUMBER, num).withValue(ContactsContract.CommonDataKinds.Phone.TYPE, ContactsContract.CommonDataKinds.Phone.TYPE_MOBILE).build())\n"
+              "          res.success(try { contentResolver.applyBatch(ContactsContract.AUTHORITY, ops); true } catch (_: Exception) { false })\n"
+              "        }\n"
+              "        \"deleteContact\" -> { val id = call.argument<String>(\"id\") ?: \"\"; res.success(try { contentResolver.delete(ContentUris.withAppendedId(ContactsContract.Contacts.CONTENT_URI, id.toLong()), null, null) > 0 } catch (_: Exception) { false }) }\n"
+              "        \"placeCall\" -> {\n"
+              "          val spk = call.argument<String>(\"speak\") ?: \"\"; if (spk.isNotEmpty()) say(spk)\n"
+              "          val num = call.argument<String>(\"number\") ?: \"\"\n"
+              "          res.success(try { (getSystemService(Context.TELECOM_SERVICE) as TelecomManager).placeCall(Uri.fromParts(\"tel\", num, null), Bundle()); true } catch (_: Exception) { try { startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts(\"tel\", num, null))); true } catch (_: Exception) { false } })\n"
+              "        }\n"
+              "        \"callAction\" -> res.success(PhoneInCallService.instance?.performAction(call.argument<String>(\"action\") ?: \"\", call.argument<Boolean>(\"value\") ?: false, call.argument<String>(\"digit\") ?: \"\", call.argument<String>(\"route\") ?: \"\", call.argument<String>(\"device\") ?: \"\", call.argument<String>(\"label\") ?: \"\") ?: false)\n"
+              "        \"exportState\" -> res.success(true)\n"
+              "        \"exportVcf\" -> res.success(\"\")\n"
+              "        \"importVcf\" -> res.success(0)\n"
+              "        \"openUrl\" -> { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.argument<String>(\"url\") ?: \"\"))); res.success(true) } catch (_: Exception) { res.success(false) } }\n"
+              "        else -> res.notImplemented()\n"
+              "      }\n"
+              "    }\n"
+              "  }\n"
+              "  override fun onActivityResult(rc: Int, resC: Int, d: Intent?) {\n"
+              "    super.onActivityResult(rc, resC, d)\n"
+              "    if (rc == 8209) { val cb = photoCb; photoCb = null; cb?.success(\"\") }\n"
+              "    else if (rc == 8210) {\n"
+              "      val cb = ringCb; ringCb = null\n"
+              "      val u: Uri? = if (Build.VERSION.SDK_INT >= 33) d?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java) else { @Suppress(\"DEPRECATION\") d?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI) }\n"
+              "      cb?.success(if (resC == Activity.RESULT_OK && u != null) u.toString() else \"\")\n"
+              "    }\n"
+              "  }\n"
+              "  override fun onDestroy() { try { tts?.shutdown() } catch (_: Exception) {}; if (inst == this) inst = null; super.onDestroy() }\n"
+              "}\n",
+              encoding="utf-8",
+          )
+          print("PATCHED OK FOR PKG:", app_pkg)
+          PYEOF
       - name: Setup signing keystore
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -859,6 +758,6 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Phone Call 3.3 APK
-          body: חייגן Phone Call 3.3 מבית פוֹן קוֹל
+          name: Phone Call 3.4 APK
+          body: חייגן Phone Call 3.4 מבית פוֹן קוֹל
           files: PhoneCall.apk
