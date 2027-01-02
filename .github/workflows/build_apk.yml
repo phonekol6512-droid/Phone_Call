@@ -661,6 +661,107 @@ jobs:
               (out_dir / "ic_launcher_round.png").write_bytes(icon)
           print("V3.6 OK FOR PKG:", app_pkg)
           PYEOF
+      - name: Patch live in-call DTMF and D-pad traversal
+        run: |
+          python3 - << 'PYEOF'
+          from pathlib import Path
+
+          p = Path("lib/main.dart")
+          t = p.read_text(encoding="utf-8")
+
+          if "_inCallDigitsN" not in t:
+              t = t.replace(
+                  "  String _inCallDigits = '';",
+                  "  String _inCallDigits = '';\n  final ValueNotifier<String> _inCallDigitsN = ValueNotifier<String>('');",
+                  1,
+              )
+              t = t.replace(
+                  "    _blockRuleCtrl.dispose();",
+                  "    _blockRuleCtrl.dispose();\n    _inCallDigitsN.dispose();",
+                  1,
+              )
+              t = t.replace(
+                  "      _inCallDigits = '';",
+                  "      _inCallDigits = '';\n      _inCallDigitsN.value = '';",
+                  1,
+              )
+              t = t.replace(
+                  "            setState(() => _inCallDigits += d);\n"
+                  "            kCall.invokeMethod('callAction', {'action': 'dtmf', 'digit': d});",
+                  "            _inCallDigits += d;\n"
+                  "            _inCallDigitsN.value = _inCallDigits;\n"
+                  "            kCall.invokeMethod('callAction', {'action': 'dtmf', 'digit': d});",
+                  1,
+              )
+              t = t.replace(
+                  "    final pressed = ValueNotifier<String>(_inCallDigits);\n",
+                  "",
+                  1,
+              )
+              t = t.replace(
+                  "valueListenable: pressed,",
+                  "valueListenable: _inCallDigitsN,",
+                  1,
+              )
+              t = t.replace(
+                  "                          _inCallDigits = '$_inCallDigits$d';\n"
+                  "                          pressed.value = _inCallDigits;",
+                  "                          _inCallDigits += d;\n"
+                  "                          _inCallDigitsN.value = _inCallDigits;",
+                  1,
+              )
+              t = t.replace("    pressed.dispose();\n", "", 1)
+
+          if "FocusTraversalGroup(\n                policy: ReadingOrderTraversalPolicy()," not in t:
+              t = t.replace(
+                  "          SafeArea(\n"
+                  "            child: Padding(\n"
+                  "              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),\n"
+                  "              child: Column(",
+                  "          SafeArea(\n"
+                  "            child: Padding(\n"
+                  "              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),\n"
+                  "              child: FocusTraversalGroup(\n"
+                  "                policy: ReadingOrderTraversalPolicy(),\n"
+                  "                child: Column(",
+                  1,
+              )
+              t = t.replace(
+                  "                  const SizedBox(height: 12),\n"
+                  "                  Row(\n"
+                  "                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,",
+                  "                  const SizedBox(height: 12),\n"
+                  "                  Row(\n"
+                  "                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,",
+                  1,
+              )
+              t = t.replace(
+                  "                ],\n"
+                  "              ),\n"
+                  "            ),\n"
+                  "          ),\n"
+                  "        ],\n"
+                  "      ),\n"
+                  "    );\n"
+                  "  }\n\n"
+                  "  Widget _buildLogsTab()",
+                  "                ],\n"
+                  "                ),\n"
+                  "              ),\n"
+                  "            ),\n"
+                  "          ),\n"
+                  "        ],\n"
+                  "      ),\n"
+                  "    );\n"
+                  "  }\n\n"
+                  "  Widget _buildLogsTab()",
+                  1,
+              )
+
+          p.write_text(t, encoding="utf-8")
+          print("IN-CALL DTMF + FOCUS PATCH OK")
+          PYEOF
+    
       - name: Restore persistent signing keystore
         uses: actions/cache@v4
         with:
