@@ -22,302 +22,11 @@ jobs:
           cache: true
       - uses: gradle/actions/setup-gradle@v4
       - run: flutter create --platforms=android --org com.qin.phonecall .
-      - name: Patch lib/main.dart and Android native code (v3.4)
+      - name: Configure Android native code (v3.4)
         run: |
           python3 - << 'PYEOF'
           import re
           from pathlib import Path
-
-          dart_path = Path("lib/main.dart")
-          code = dart_path.read_text(encoding="utf-8")
-
-          code = code.replace(
-              "class _GlowFocusState extends State<_GlowFocus> {\n  bool _focused = false;",
-              "class _GlowFocusState extends State<_GlowFocus> {\n  bool _focused = false;\n  static final ValueNotifier<bool> showKeyRing = ValueNotifier<bool>(false);",
-              1,
-          )
-          code = code.replace(
-              "color: _focused ? const Color(0xFF38BDF8) : Colors.transparent,\n            width: _focused ? 2.0 : 0,",
-              "color: (_focused && showKeyRing.value) ? const Color(0xFF38BDF8) : Colors.transparent,\n            width: (_focused && showKeyRing.value) ? 2.0 : 0,",
-              1,
-          )
-          code = code.replace(
-              "onTap: widget.onActivate,",
-              "onTap: () { showKeyRing.value = false; widget.onActivate(); },",
-              1,
-          )
-
-          code = code.replace(
-              "  String _lastDialed = '';",
-              "  String _lastDialed = '';\n  String _focusedLogNum = '';\n  String _focusedLogName = '';\n  bool _inCallPadOpen = false;\n  bool _shakeSilence = false;",
-              1,
-          )
-          code = code.replace(
-              "    _pauseMusicOnCall = p.getBool('pc_pause_music') ?? true;",
-              "    _pauseMusicOnCall = p.getBool('pc_pause_music') ?? true;\n    _shakeSilence = p.getBool('pc_shake_silence') ?? false;",
-              1,
-          )
-
-          code = code.replace(
-              "final title = rawName.isNotEmpty\n                        ? rawName\n                        : ((contact?['name'] ?? '').toString().isNotEmpty\n                            ? (contact!['name'] ?? '').toString()\n                            : (numStr.isEmpty ? 'מספר חסוי' : numStr));",
-              "final cFresh = (contact?['name'] ?? '').toString().trim();\n                    final title = cFresh.isNotEmpty ? cFresh : (rawName.isNotEmpty ? rawName : (numStr.isEmpty ? 'מספר חסוי' : numStr));",
-              1,
-          )
-          code = code.replace(
-              "const Icon(Icons.chevron_left_rounded, size: 19, color: Color(0xFF94A3B8)),",
-              "if (numStr.isNotEmpty) IconButton(icon: const Icon(Icons.call_rounded, size: 19, color: Color(0xFF10B981)), onPressed: () { _focusedLogNum = numStr; _focusedLogName = title; _placeCall(numStr, label: title); }),",
-              1,
-          )
-          code = code.replace(
-              "onActivate: () => _openLogDetailsSheet(item),",
-              "onActivate: () { _focusedLogNum = numStr; _focusedLogName = title; _openLogDetailsSheet(item); },",
-              1,
-          )
-
-          preview_fn = """
-            Future<void> _openContactPreviewSheet(Map<String, dynamic> c) async {
-              final name = (c['name'] ?? '').toString();
-              final numStr = (c['number'] ?? '').toString();
-              final sec = (c['secondaryNumber'] ?? '').toString();
-              final note = (c['note'] ?? '').toString();
-              final norm = normalizePhone(numStr);
-              final grp = _contactGroup[norm] ?? 'ללא תווית';
-              final sim = _simLabels[_contactSim[norm] ?? 'ask'] ?? 'שאל בכל שיחה';
-              await showModalBottomSheet<void>(
-                context: context,
-                backgroundColor: const Color(0xFF0B1222),
-                isScrollControlled: true,
-                builder: (ctx) => Directionality(
-                  textDirection: _lang == 'en' ? TextDirection.ltr : TextDirection.rtl,
-                  child: SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(children: [
-                            ContactAvatar(name: name, photoBytes: tryDecodeB64(c['photoB64']), size: 56),
-                            const SizedBox(width: 12),
-                            Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
-                              Text(numStr, style: const TextStyle(fontSize: 13, color: Color(0xFF7DD3FC))),
-                              if (sec.isNotEmpty) Text('נוסף: ' + sec, style: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8))),
-                            ])),
-                          ]),
-                          const SizedBox(height: 8),
-                          Text('תווית: ' + grp + ' • סים: ' + sim, style: const TextStyle(fontSize: 11.5, color: Color(0xFF94A3B8))),
-                          if (note.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text('הערה: ' + note, style: const TextStyle(fontSize: 12, color: Color(0xFFE2E8F0)))),
-                          const SizedBox(height: 12),
-                          Wrap(spacing: 6, runSpacing: 6, children: [
-                            _pill(icon: Icons.call_rounded, label: tr(_lang, 'dial'), active: true, onTap: () { Navigator.pop(ctx); _placeCall(numStr, label: name); }),
-                            _pill(icon: Icons.edit_rounded, label: 'עריכה והתאמה', onTap: () {
-                              Navigator.pop(ctx);
-                              _openContactEditorPage(
-                                contactId: (c['id'] ?? '').toString(),
-                                initialName: name,
-                                initialNumber: numStr,
-                                initialSecondary: sec,
-                                initialNote: note,
-                                initialPhotoB64: (c['photoB64'] ?? '').toString(),
-                              );
-                            }),
-                            _pill(icon: Icons.content_copy_rounded, label: 'העתק מספר', onTap: () async {
-                              await Clipboard.setData(ClipboardData(text: numStr));
-                              if (ctx.mounted) Navigator.pop(ctx);
-                              _toast('המספר הועתק');
-                            }),
-                          ]),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }
-          """
-          code = code.replace(
-              "  Future<void> _mergeDuplicateContacts() async {",
-              preview_fn + "\n  Future<void> _mergeDuplicateContacts() async {",
-              1,
-          )
-          code = re.sub(
-              r"onActivate: \(\) => _openContactEditorPage\(\s*contactId: \(c\['id'\] \?\? ''\)\.toString\(\),[\s\S]*?\),",
-              "onActivate: () => _openContactPreviewSheet(c),",
-              code,
-              count=1,
-          )
-
-          code = code.replace(
-              "'speak': (!emergency && _ttsMode == 'incoming_and_dial')\n            ? 'מחייג אל $display'\n            : '',",
-              "'speak': (!emergency && _ttsMode == 'incoming_and_dial')\n            ? 'מחייג ל$display'\n            : '',",
-              1,
-          )
-
-          slide_call_btn = """_SlideToAnswerBar(onAnswer: () => kCall.invokeMethod('callAction', {'action': 'answer'}))"""
-          code = re.sub(
-              r"if \(isRinging\)\s*_GlowFocus\(\s*radius: 28,\s*onActivate: \(\) => kCall\.invokeMethod\('callAction', \{'action': 'answer'\}\),[\s\S]*?\),\s*\),",
-              f"if (isRinging) {slide_call_btn},",
-              code,
-              count=1,
-          )
-
-          shake_tile = """SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('השתקת צלצול בניעור המכשיר', style: TextStyle(fontSize: 13)),
-            value: _shakeSilence,
-            onChanged: (v) async {
-              setState(() => _shakeSilence = v);
-              await _prefs?.setBool('pc_shake_silence', v);
-              await kCall.invokeMethod('setSmartCallPrefs', {
-                'flashOnCall': flashGlobal,
-                'shakeCount': shakeGlobal,
-                'shakeSilence': v,
-              });
-            },
-          ),
-          """
-          code = code.replace(
-              "          _settingSelectRow(\n            icon: Icons.block_rounded,",
-              shake_tile + "          _settingSelectRow(\n            icon: Icons.block_rounded,",
-              1,
-          )
-          code = code.replace(
-              "'shakeCount': count,",
-              "'shakeCount': count,\n                  'shakeSilence': _shakeSilence,",
-              1,
-          )
-          code = code.replace(
-              "'shakeCount': shakeGlobal,",
-              "'shakeCount': shakeGlobal,\n                'shakeSilence': _shakeSilence,",
-              1,
-          )
-
-          new_key_handler = """  KeyEventResult _handleGlobalHardwareKey(FocusNode node, KeyEvent ev) {
-    if (ev is! KeyDownEvent) return KeyEventResult.ignored;
-    final key = ev.logicalKey;
-    final label = ev.character ?? '';
-    if (key == LogicalKeyboardKey.arrowUp ||
-        key == LogicalKeyboardKey.arrowDown ||
-        key == LogicalKeyboardKey.arrowLeft ||
-        key == LogicalKeyboardKey.arrowRight ||
-        key == LogicalKeyboardKey.tab) {
-      _GlowFocusState.showKeyRing.value = true;
-      if (key != LogicalKeyboardKey.tab) {
-        final dir = key == LogicalKeyboardKey.arrowUp
-            ? TraversalDirection.up
-            : key == LogicalKeyboardKey.arrowDown
-                ? TraversalDirection.down
-                : key == LogicalKeyboardKey.arrowLeft
-                    ? TraversalDirection.left
-                    : TraversalDirection.right;
-        FocusScope.of(context).focusInDirection(dir);
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
-    }
-    final isCall = key == LogicalKeyboardKey.launchPhone || key.keyLabel.toLowerCase() == 'call';
-    final isEnd = key == LogicalKeyboardKey.escape || key == LogicalKeyboardKey.goBack || key.keyLabel.toLowerCase().contains('endcall');
-    final isVol = key == LogicalKeyboardKey.audioVolumeUp || key == LogicalKeyboardKey.audioVolumeDown || key == LogicalKeyboardKey.audioVolumeMute;
-    if (_callState != 'idle') {
-      if (isVol && _callState == 'ringing') {
-        kCall.invokeMethod('callAction', {'action': 'silenceRinger'});
-        return KeyEventResult.handled;
-      }
-      if (isEnd) {
-        kCall.invokeMethod('callAction', {'action': 'hangup'});
-        return KeyEventResult.handled;
-      }
-      if (_callState == 'ringing' && (isCall || key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.numpadEnter || key == LogicalKeyboardKey.select)) {
-        kCall.invokeMethod('callAction', {'action': 'answer'});
-        return KeyEventResult.handled;
-      }
-      if (label.length == 1 && RegExp(r'^[0-9*#]$').hasMatch(label)) {
-        kCall.invokeMethod('callAction', {'action': 'dtmf', 'digit': label});
-        if (!_inCallPadOpen) {
-          _inCallPadOpen = true;
-          _openInCallKeypadSheet().whenComplete(() { _inCallPadOpen = false; });
-        }
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
-    }
-    if (isCall) {
-      if (_tab == 0 && _focusedLogNum.isNotEmpty) {
-        _placeCall(_focusedLogNum, label: _focusedLogName);
-      } else {
-        _placeCall(_dial);
-      }
-      return KeyEventResult.handled;
-    }
-    if (key == LogicalKeyboardKey.backspace && _tab == 1 && _dial.isNotEmpty) {
-      setState(() => _dial = _dial.substring(0, _dial.length - 1));
-      return KeyEventResult.handled;
-    }
-    if (label.length == 1 && RegExp(r'^[0-9*#]$').hasMatch(label)) {
-      setState(() {
-        _tab = 1;
-        _dial += label;
-      });
-      return KeyEventResult.handled;
-    }
-    return KeyEventResult.ignored;
-  }"""
-          code = re.sub(
-              r"  KeyEventResult _handleGlobalHardwareKey\(FocusNode node, KeyEvent ev\) \{[\s\S]*?\n  \}",
-              new_key_handler,
-              code,
-              count=1,
-          )
-
-          slide_widget = """
-          class _SlideToAnswerBar extends StatefulWidget {
-            final VoidCallback onAnswer;
-            const _SlideToAnswerBar({required this.onAnswer});
-            @override
-            State<_SlideToAnswerBar> createState() => _SlideToAnswerBarState();
-          }
-
-          class _SlideToAnswerBarState extends State<_SlideToAnswerBar> {
-            double _drag = 0.0;
-            @override
-            Widget build(BuildContext context) {
-              return Container(
-                width: 196,
-                height: 54,
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: const Color(0x5510B981),
-                  borderRadius: BorderRadius.circular(28),
-                  border: Border.all(color: const Color(0xAA10B981)),
-                ),
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    const Text('החלק למענה', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: Colors.white)),
-                    Positioned(
-                      right: _drag,
-                      child: GestureDetector(
-                        onHorizontalDragUpdate: (d) => setState(() => _drag = (_drag - d.delta.dx).clamp(0.0, 140.0)),
-                        onHorizontalDragEnd: (_) {
-                          if (_drag >= 110.0) { widget.onAnswer(); } else { setState(() => _drag = 0.0); }
-                        },
-                        child: Container(
-                          width: 46,
-                          height: 46,
-                          decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF10B981)),
-                          child: const Icon(Icons.call_rounded, color: Colors.white),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }
-          }
-          """
-          code = code.rstrip() + "\n" + slide_widget + "\n"
-          dart_path.write_text(code, encoding="utf-8")
 
           gradle_files = list(Path("android/app").glob("build.gradle*"))
           gradle_txt = gradle_files[0].read_text(encoding="utf-8") if gradle_files else ""
@@ -339,7 +48,11 @@ jobs:
                   mtxt = mtxt.replace("<application", tag + "\n    <application", 1)
           mtxt = re.sub(r'android:label="[^"]*"', 'android:label="Phone Call"', mtxt, count=1)
           if "android:showWhenLocked" not in mtxt:
-              mtxt = mtxt.replace("<activity", '<activity android:showWhenLocked="true" android:turnScreenOn="true"', 1)
+              mtxt = mtxt.replace(
+                  "<activity",
+                  '<activity android:showWhenLocked="true" android:turnScreenOn="true"',
+                  1,
+              )
           if "PhoneInCallService" not in mtxt:
               svc = (
                   f'        <service android:name="{app_pkg}.PhoneInCallService" android:permission="android.permission.BIND_INCALL_SERVICE" android:exported="true">\n'
@@ -400,9 +113,7 @@ jobs:
           (kt_dir / "PhoneInCallService.kt").write_text(
               f"package {app_pkg}\n"
               "import android.app.*\n"
-              "import android.bluetooth.BluetoothDevice\n"
               "import android.content.*\n"
-              "import android.graphics.*\n"
               "import android.hardware.*\n"
               "import android.hardware.camera2.*\n"
               "import android.media.*\n"
@@ -592,22 +303,18 @@ jobs:
               "import android.app.role.RoleManager\n"
               "import android.content.*\n"
               "import android.content.pm.PackageManager\n"
-              "import android.graphics.*\n"
               "import android.media.RingtoneManager\n"
               "import android.net.Uri\n"
               "import android.os.*\n"
               "import android.provider.*\n"
               "import android.speech.tts.TextToSpeech\n"
               "import android.telecom.*\n"
-              "import android.util.Base64\n"
               "import android.view.*\n"
               "import androidx.core.app.ActivityCompat\n"
               "import androidx.core.content.ContextCompat\n"
               "import io.flutter.embedding.android.FlutterActivity\n"
               "import io.flutter.embedding.engine.FlutterEngine\n"
               "import io.flutter.plugin.common.MethodChannel\n"
-              "import org.json.JSONObject\n"
-              "import java.io.*\n"
               "import java.util.Locale\n"
               "class MainActivity : FlutterActivity(), TextToSpeech.OnInitListener {\n"
               "  companion object {\n"
@@ -735,7 +442,7 @@ jobs:
               "}\n",
               encoding="utf-8",
           )
-          print("PATCHED OK FOR PKG:", app_pkg)
+          print("NATIVE OK FOR PKG:", app_pkg)
           PYEOF
       - name: Setup signing keystore
         env:
