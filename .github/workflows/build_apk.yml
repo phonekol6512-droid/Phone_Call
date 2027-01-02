@@ -22,7 +22,7 @@ jobs:
           cache: true
       - uses: gradle/actions/setup-gradle@v4
       - run: flutter create --platforms=android --org com.qin.phonecall .
-      - name: Configure Android native code and launcher icon (v3.5)
+      - name: Configure Phone Call 3.6
         run: |
           python3 - << 'PYEOF'
           import math
@@ -30,6 +30,39 @@ jobs:
           import struct
           import zlib
           from pathlib import Path
+
+          dart_path = Path("lib/main.dart")
+          dtxt = dart_path.read_text(encoding="utf-8")
+          if "onHardwareDigit" not in dtxt:
+              hook = (
+                  "      if (call.method == 'onRemoteCommand') {\n"
+                  "        await _handleRemoteCommand((call.arguments ?? '').toString());\n"
+                  "      } else if (call.method == 'onHardwareDigit') {\n"
+                  "        final d = (call.arguments ?? '').toString();\n"
+                  "        if (d == 'DEL') {\n"
+                  "          if (_callState == 'idle' && _dial.isNotEmpty) {\n"
+                  "            setState(() => _dial = _dial.substring(0, _dial.length - 1));\n"
+                  "          }\n"
+                  "        } else if (d.isNotEmpty) {\n"
+                  "          if (_callState != 'idle') {\n"
+                  "            setState(() => _inCallDigits += d);\n"
+                  "            kCall.invokeMethod('callAction', {'action': 'dtmf', 'digit': d});\n"
+                  "            if (!_inCallPadOpen) {\n"
+                  "              _inCallPadOpen = true;\n"
+                  "              _openInCallKeypadSheet().whenComplete(() { _inCallPadOpen = false; });\n"
+                  "            }\n"
+                  "          } else {\n"
+                  "            setState(() { _tab = 1; _dial += d; });\n"
+                  "          }\n"
+                  "        }"
+              )
+              dtxt = dtxt.replace(
+                  "      if (call.method == 'onRemoteCommand') {\n"
+                  "        await _handleRemoteCommand((call.arguments ?? '').toString());",
+                  hook,
+                  1,
+              )
+              dart_path.write_text(dtxt, encoding="utf-8")
 
           gradle_files = list(Path("android/app").glob("build.gradle*"))
           gradle_txt = gradle_files[0].read_text(encoding="utf-8") if gradle_files else ""
@@ -328,6 +361,8 @@ jobs:
               "import android.content.*\n"
               "import android.content.pm.PackageManager\n"
               "import android.graphics.*\n"
+              "import android.media.AudioAttributes\n"
+              "import android.media.AudioManager\n"
               "import android.media.RingtoneManager\n"
               "import android.net.Uri\n"
               "import android.os.*\n"
@@ -365,13 +400,48 @@ jobs:
               "  private var ttsOk = false\n"
               "  private var photoCb: MethodChannel.Result? = null\n"
               "  private var ringCb: MethodChannel.Result? = null\n"
+              "  private fun clearFocusBorder(v: View?) {\n"
+              "    if (v == null) return\n"
+              "    if (Build.VERSION.SDK_INT >= 26) v.defaultFocusHighlightEnabled = false\n"
+              "    if (v is ViewGroup) for (i in 0 until v.childCount) clearFocusBorder(v.getChildAt(i))\n"
+              "  }\n"
+              "  override fun onWindowFocusChanged(hasFocus: Boolean) {\n"
+              "    super.onWindowFocusChanged(hasFocus)\n"
+              "    clearFocusBorder(window.decorView)\n"
+              "  }\n"
+              "  private fun keyToDigit(code: Int): String = when (code) {\n"
+              "    KeyEvent.KEYCODE_0, KeyEvent.KEYCODE_NUMPAD_0 -> \"0\"\n"
+              "    KeyEvent.KEYCODE_1, KeyEvent.KEYCODE_NUMPAD_1 -> \"1\"\n"
+              "    KeyEvent.KEYCODE_2, KeyEvent.KEYCODE_NUMPAD_2 -> \"2\"\n"
+              "    KeyEvent.KEYCODE_3, KeyEvent.KEYCODE_NUMPAD_3 -> \"3\"\n"
+              "    KeyEvent.KEYCODE_4, KeyEvent.KEYCODE_NUMPAD_4 -> \"4\"\n"
+              "    KeyEvent.KEYCODE_5, KeyEvent.KEYCODE_NUMPAD_5 -> \"5\"\n"
+              "    KeyEvent.KEYCODE_6, KeyEvent.KEYCODE_NUMPAD_6 -> \"6\"\n"
+              "    KeyEvent.KEYCODE_7, KeyEvent.KEYCODE_NUMPAD_7 -> \"7\"\n"
+              "    KeyEvent.KEYCODE_8, KeyEvent.KEYCODE_NUMPAD_8 -> \"8\"\n"
+              "    KeyEvent.KEYCODE_9, KeyEvent.KEYCODE_NUMPAD_9 -> \"9\"\n"
+              "    KeyEvent.KEYCODE_STAR, KeyEvent.KEYCODE_NUMPAD_MULTIPLY -> \"*\"\n"
+              "    KeyEvent.KEYCODE_POUND -> \"#\"\n"
+              "    else -> \"\"\n"
+              "  }\n"
               "  override fun onCreate(b: Bundle?) {\n"
               "    super.onCreate(b)\n"
               "    if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }\n"
               "    else { @Suppress(\"DEPRECATION\") window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON) }\n"
+              "    clearFocusBorder(window.decorView)\n"
               "  }\n"
               "  override fun dispatchKeyEvent(ev: KeyEvent): Boolean {\n"
+              "    clearFocusBorder(window.decorView)\n"
               "    if (ev.action == KeyEvent.ACTION_DOWN) {\n"
+              "      val d = keyToDigit(ev.keyCode)\n"
+              "      if (d.isNotEmpty()) {\n"
+              "        runOnUiThread { try { ch?.invokeMethod(\"onHardwareDigit\", d) } catch (_: Exception) {} }\n"
+              "        return true\n"
+              "      }\n"
+              "      if (ev.keyCode == KeyEvent.KEYCODE_DEL && PhoneInCallService.currentCall == null) {\n"
+              "        runOnUiThread { try { ch?.invokeMethod(\"onHardwareDigit\", \"DEL\") } catch (_: Exception) {} }\n"
+              "        return true\n"
+              "      }\n"
               "      val svc = PhoneInCallService.instance\n"
               "      if (svc != null && PhoneInCallService.currentCall != null) {\n"
               "        when (ev.keyCode) {\n"
@@ -383,8 +453,22 @@ jobs:
               "    }\n"
               "    return super.dispatchKeyEvent(ev)\n"
               "  }\n"
-              "  override fun onInit(st: Int) { if (st == TextToSpeech.SUCCESS) try { tts?.language = Locale(\"he\", \"IL\"); ttsOk = true } catch (_: Exception) {} }\n"
-              "  fun say(t: String) { if (ttsOk) try { tts?.speak(t.replace(\".\", \",\"), TextToSpeech.QUEUE_FLUSH, null, \"pc_\" + System.currentTimeMillis()) } catch (_: Exception) {} }\n"
+              "  override fun onInit(st: Int) {\n"
+              "    if (st == TextToSpeech.SUCCESS) try {\n"
+              "      tts?.language = Locale(\"he\", \"IL\")\n"
+              "      if (Build.VERSION.SDK_INT >= 21) {\n"
+              "        tts?.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())\n"
+              "      }\n"
+              "      ttsOk = true\n"
+              "    } catch (_: Exception) {}\n"
+              "  }\n"
+              "  fun say(t: String) {\n"
+              "    if (!ttsOk) return\n"
+              "    try {\n"
+              "      val params = Bundle().apply { putInt(TextToSpeech.Engine.KEY_PARAM_STREAM, AudioManager.STREAM_RING); putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, 1.0f) }\n"
+              "      tts?.speak(t.replace(\".\", \",\"), TextToSpeech.QUEUE_FLUSH, params, \"pc_\" + System.currentTimeMillis())\n"
+              "    } catch (_: Exception) {}\n"
+              "  }\n"
               "  private fun norm(s: String): String { var x = s.replace(Regex(\"[^0-9+*#]\"), \"\").trim(); if (x.startsWith(\"+972\")) x = \"0\" + x.substring(4); return x }\n"
               "  private fun downscaleJpeg(bytes: ByteArray, maxDim: Int, q: Int): String = try {\n"
               "    val b = BitmapFactory.Options().apply { inJustDecodeBounds = true }\n"
@@ -421,7 +505,7 @@ jobs:
               "  }\n"
               "  override fun configureFlutterEngine(fe: FlutterEngine) {\n"
               "    super.configureFlutterEngine(fe); inst = this\n"
-              "    if (Build.VERSION.SDK_INT >= 26) window.decorView.defaultFocusHighlightEnabled = false\n"
+              "    clearFocusBorder(window.decorView)\n"
               "    tts = try { TextToSpeech(this, this) } catch (_: Exception) { null }\n"
               "    val req = arrayOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS, Manifest.permission.READ_CALL_LOG, Manifest.permission.WRITE_CALL_LOG, Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS, Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)\n"
               "    val miss = req.filter { ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED }\n"
@@ -575,8 +659,13 @@ jobs:
               icon = render_icon(px)
               (out_dir / "ic_launcher.png").write_bytes(icon)
               (out_dir / "ic_launcher_round.png").write_bytes(icon)
-          print("V3.5 OK FOR PKG:", app_pkg)
+          print("V3.6 OK FOR PKG:", app_pkg)
           PYEOF
+      - name: Restore persistent signing keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: phonecall-signing-keystore-v1
       - name: Setup signing keystore
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -593,11 +682,11 @@ jobs:
               -dname "CN=PhoneCall, O=PhoneKol, L=Jerusalem, C=IL"
           fi
       - run: flutter pub get
-      - run: flutter build apk --release --target-platform android-arm64
+      - run: flutter build apk --release --target-platform android-arm64 --build-name="3.6.${{ github.run_number }}" --build-number="${{ github.run_number }}"
       - run: cp build/app/outputs/flutter-apk/app-release.apk PhoneCall.apk
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: Phone Call 3.5 APK
-          body: חייגן Phone Call 3.5 מבית פוֹן קוֹל
+          name: Phone Call 3.6 APK
+          body: חייגן Phone Call 3.6 מבית פוֹן קוֹל
           files: PhoneCall.apk
