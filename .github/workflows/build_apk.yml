@@ -761,6 +761,63 @@ jobs:
           p.write_text(t, encoding="utf-8")
           print("IN-CALL DTMF + FOCUS PATCH OK")
           PYEOF
+      - name: Patch deterministic D-pad navigation for tabs and in-call actions
+        run: |
+          python3 - << 'PYEOF'
+          import re
+          from pathlib import Path
+
+          p = Path("lib/main.dart")
+          t = p.read_text(encoding="utf-8")
+
+          new_nav_block = (
+              "    if (key == LogicalKeyboardKey.arrowUp ||\n"
+              "        key == LogicalKeyboardKey.arrowDown ||\n"
+              "        key == LogicalKeyboardKey.arrowLeft ||\n"
+              "        key == LogicalKeyboardKey.arrowRight ||\n"
+              "        key == LogicalKeyboardKey.tab) {\n"
+              "      _GlowFocusState.showKeyRing.value = true;\n"
+              "      if (key == LogicalKeyboardKey.tab) {\n"
+              "        return KeyEventResult.ignored;\n"
+              "      }\n"
+              "      final scope = FocusScope.of(context);\n"
+              "      final isRtl = _lang != 'en';\n"
+              "      final forward = key == LogicalKeyboardKey.arrowDown ||\n"
+              "          (isRtl\n"
+              "              ? key == LogicalKeyboardKey.arrowLeft\n"
+              "              : key == LogicalKeyboardKey.arrowRight);\n"
+              "      final moved = forward ? scope.nextFocus() : scope.previousFocus();\n"
+              "      if (!moved) {\n"
+              "        scope.nextFocus();\n"
+              "      }\n"
+              "      return KeyEventResult.handled;\n"
+              "    }"
+          )
+
+          pattern = re.compile(
+              r"    if \(key == LogicalKeyboardKey\.arrowUp \|\|[\s\S]*?return KeyEventResult\.ignored;\s*\n    \}"
+          )
+          t_new, count = pattern.subn(new_nav_block, t, count=1)
+          if count == 0:
+              raise SystemExit("Navigation block not found in lib/main.dart")
+
+          t_new = t_new.replace(
+              "        if (_callState == 'idle' && nextState != 'idle') _callMinimized = false;",
+              "        if (_callState == 'idle' && nextState != 'idle') {\n"
+              "          _callMinimized = false;\n"
+              "          WidgetsBinding.instance.addPostFrameCallback((_) {\n"
+              "            if (mounted) {\n"
+              "              _GlowFocusState.showKeyRing.value = true;\n"
+              "              FocusScope.of(context).nextFocus();\n"
+              "            }\n"
+              "          });\n"
+              "        }",
+              1,
+          )
+
+          p.write_text(t_new, encoding="utf-8")
+          print("DETERMINISTIC DPAD NAV PATCH OK")
+          PYEOF
     
       - name: Restore persistent signing keystore
         uses: actions/cache@v4
