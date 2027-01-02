@@ -818,6 +818,67 @@ jobs:
           p.write_text(t_new, encoding="utf-8")
           print("DETERMINISTIC DPAD NAV PATCH OK")
           PYEOF
+      - name: Speed up D-pad focus and remove duplicate InkWell focus nodes
+        run: |
+          python3 - << 'PYEOF'
+          import re
+          from pathlib import Path
+
+          p = Path("lib/main.dart")
+          t = p.read_text(encoding="utf-8")
+
+          t = t.replace(
+              "          child: InkWell(\n"
+              "            focusColor: Colors.transparent,",
+              "          child: InkWell(\n"
+              "            canRequestFocus: false,\n"
+              "            focusColor: Colors.transparent,",
+              1,
+          )
+
+          t = t.replace(
+              "      onFocusChange: (f) {\n"
+              "        if (_focused != f) setState(() => _focused = f);\n"
+              "      },",
+              "      onFocusChange: (f) {\n"
+              "        if (_focused != f) {\n"
+              "          _focused = f;\n"
+              "          if (mounted) setState(() {});\n"
+              "        }\n"
+              "      },",
+              1,
+          )
+
+          t = t.replace(
+              "      final moved = forward ? scope.nextFocus() : scope.previousFocus();\n"
+              "      if (!moved) {\n"
+              "        scope.nextFocus();\n"
+              "      }",
+              "      if (forward) {\n"
+              "        scope.nextFocus();\n"
+              "      } else {\n"
+              "        scope.previousFocus();\n"
+              "      }",
+              1,
+          )
+
+          p.write_text(t, encoding="utf-8")
+
+          gradle_files = list(Path("android/app").glob("build.gradle*"))
+          gradle_txt = gradle_files[0].read_text(encoding="utf-8") if gradle_files else ""
+          ns_m = re.search(r'namespace\s*=?\s*["\']([^"\']+)["\']', gradle_txt)
+          app_pkg = ns_m.group(1) if ns_m else "com.qin.phonecall"
+          kt_file = Path("android/app/src/main/kotlin").joinpath(*app_pkg.split("."), "MainActivity.kt")
+          ktxt = kt_file.read_text(encoding="utf-8")
+          ktxt = ktxt.replace(
+              "  override fun dispatchKeyEvent(ev: KeyEvent): Boolean {\n"
+              "    clearFocusBorder(window.decorView)\n",
+              "  override fun dispatchKeyEvent(ev: KeyEvent): Boolean {\n",
+              1,
+          )
+          kt_file.write_text(ktxt, encoding="utf-8")
+          print("DPAD SPEED PATCH OK")
+          PYEOF
     
       - name: Restore persistent signing keystore
         uses: actions/cache@v4
